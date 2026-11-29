@@ -1,0 +1,9 @@
+[submodule "WARP-WG"]
+	path = WARP-WG
+	url = https://github.com/soroush-maximilian/WARP-WG.git
+[submodule "warp-endpoint-scanner"]
+	path = warp-endpoint-scanner
+	url = https://github.com/soroush-maximilian/warp-endpoint-scanner.git
+[submodule "asiri-sevo-panel"]
+	path = asiri-sevo-panel
+	url = https://github.com/soroush-maximilian/asiri-sevo-panel.git

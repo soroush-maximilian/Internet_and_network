@@ -1,6 +1,6 @@
 # Internet_and_network
 
-Main repository for internet and networking topics. This repository is an **index only**: each project lives in its own repository, so deployment providers can select the repository root directly instead of a subfolder.
+Main repository for internet and networking topics. This repository is an **index only**: each project lives in its own repository, so deployment providers can select the repository root directly instead of a subfolder. The same repositories are also attached here as git submodules, so use `git clone --recurse-submodules` if you want their contents locally.
 
 ## Projects
 
@@ -14,9 +14,9 @@ Main repository for internet and networking topics. This repository is an **inde
 
 # مخزن Internet_and_network
 
-مخزن اصلی مربوط به اینترنت و شبکه. این مخزن **فقط فهرستی از پروژهها** است: هر پروژه در مخزن جداگانه خود قرار دارد تا ارائهدهندگانی که نمیتوانند پوشه فرزند را بهعنوان ریشه انتخاب کنند، بتوانند مستقیم مخزن را دیپلوی کنند.
+مخزن اصلی مربوط به اینترنت و شبکه. این مخزن **فقط فهرستی از پروژه‌ها** است: هر پروژه در مخزن جداگانه خود قرار دارد تا ارائهدهندگانی که نمیتوانند پوشه فرزند را بهعنوان ریشه انتخاب کنند، بتوانند مستقیم مخزن را دیپلوی کنند. همان مخزن‌ها بهعنوان submodule هم به این مخزن متصل شدهاند؛ برای داشتن محتوای آنها بهصورت محلی از `git clone --recurse-submodules` استفاده کنید.
 
-## پروژهها
+## پروژه‌ها
 
 | مخزن | توضیح |
 |---|---|
