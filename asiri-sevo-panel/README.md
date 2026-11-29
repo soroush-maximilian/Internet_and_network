@@ -1,469 +1,12 @@
 # ASiRi panel · پنل وب ASiRi (غیررسمیaether)
 
-**[فارسی](#fa) · [English](#en)** · [راهنمای دپلوی / Deploy guide](README-DEPLOY.md) · [`.env.example`](.env.example)
+**[English](#en) · [فارسی](#fa)** · [راهنمای دپلوی / Deploy guide](README-DEPLOY.md) · [`.env.example`](.env.example)
 
-> ⚠️ پروژه‌ی **غیررسمی** است و به CluvexStudio (سازندگان Aether) وابسته نیست. ASiRi panel فقط یک رابط وب برای اجرا و مدیریت تونل [Aether](https://github.com/CluvexStudio/Aether) است و خود Aether را دانلود و اجرا می‌کند.
 > ⚠️ **Unofficial** and not affiliated with CluvexStudio (the authors of Aether). ASiRi panel is only a web interface that runs and manages the [Aether](https://github.com/CluvexStudio/Aether) tunnel; it downloads and launches Aether itself.
+> ⚠️ پروژه‌ی **غیررسمی** است و به CluvexStudio (سازندگان Aether) وابسته نیست. ASiRi panel فقط یک رابط وب برای اجرا و مدیریت تونل [Aether](https://github.com/CluvexStudio/Aether) است و خود Aether را دانلود و اجرا می‌کند.
 >
-> 📚 این پروژه بیشتر جنبه‌ی **آموزشی** دارد و برای شناخت بهتر شبکه و امنیت ساخته شده است. استفاده از آن برخلاف قوانین کشور یا سرویس مورد استفاده**بر عهده‌ی خود شخص** است و نویسنده هیچ مسئولیتی در این باره ندارد.
 > 📚 This project is mainly **educational**, built to help people better understand networking and security. Any use that violates the laws that apply to you is **solely the user's own responsibility**, and the author accepts no liability for it.
-
----
-
-<a id="fa"></a>
-# 🇮🇷 فارسی
-
-## فهرست
-1. [این پروژه چیست؟](#fa-what)
-2. [امکانات](#fa-features)
-3. [معماری و پورت‌ها](#fa-arch)
-4. [شروع سریع](#fa-quick)
-5. [کار با پنل](#fa-panel)
-6. [رله‌ها و لینک‌ها](#fa-relays)
-7. [اتصال کلاینت‌ها](#fa-clients)
-8. [ماندگاری و Volume](#fa-persist)
-9. [پایداری: watchdog و AUTO_START](#fa-stability)
-10. [اعلان‌ها](#fa-notify)
-11. [مرجع متغیرهای محیطی](#fa-env)
-12. [API داخلی](#fa-api)
-13. [امنیت](#fa-security)
-14. [عیب‌یابی](#fa-trouble)
-15. [Cloudflare Worker (اختیاری)](#fa-worker)
-16. [توسعه و تست](#fa-dev)
-17. [قدردانی و مجوز](#fa-credits)
-
-<a id="fa-what"></a>
-## این پروژه چیست؟
-[Aether](https://github.com/CluvexStudio/Aether) یک کلاینت تونل مبتنی بر Cloudflare است که فقط یک پراکسی SOCKS5 روی `127.0.0.1:1819` **داخل همان ماشین** باز می‌کند. ASiRi panel (یک برنامه‌ی Next.js) سه کار انجام می‌دهد:
-
-1. Aether را اجرا و مدیریت می‌کند: شروع/توقف، لاگ زنده، تست اتصال، انتخاب پروتکل و حالت اسکن.
-2. یک **gateway با نام کاربری و رمز** جلوی آن می‌گذارد و از دو رله به بیرون می‌رساند. نتیجه یک آدرس عمومی است که گوشی یا کامپیوترتان به آن وصل می‌شود.
-3. تونل را **زنده نگه می‌دارد** (watchdog)، بهترین کانفیگ را پیدا می‌کند و در صورت قطعی اعلان می‌فرستد.
-
-<a id="fa-features"></a>
-## امکانات
-- شروع/توقف با یک دکمه؛ پروتکل (`masque`، `wg`، `gool`، `mim`)، ترنسپورت (`h2`/`h3`)، حالت اسکن، نسخه‌ی IP، noize، پورت، پراکسی HTTP و اتصال سریع
-- وضعیت زنده، gateway انتخاب‌شده، IP و کشور خروجی، تأخیر، مدت اتصال، لاگ و تست اتصال
-- **دو رله‌ی مستقل:** رله‌ی TCP (Railway TCP Proxy یا VPS خودتان) و دامنه‌ی پنل (WebSocket روی ۴۴۳)
-- **لینک‌ها:** SOCKS5 (`socks://` و `socks5://`)، لینک یک‌لمسی تلگرام، Shadowsocks AEAD (`ss://`)، HTTP CONNECT، VLESS+WS+TLS و Trojan+WS+TLS
-- **Watchdog** با backoff نمایی و بازگشت خودکار به آخرین کانفیگ سالم
-- **بهترین کانفیگ:** امتحان خودکار ترکیب پروتکل × ترنسپورت × حالت اسکن و ذخیره‌ی برنده
-- ذخیره‌ی تنظیمات تونل روی دیسک (روی Volume) و `AUTO_START=1` برای اتصال خودکار بعد از هر ری‌استارت
-- اعلان با Webhook (Slack/Discord/…) و ربات تلگرام
-- Basic Auth روی کل پنل، محدودیت نرخ ورود ناموفق و کند کردن عمدی حدس رمز در gateway
-- رابط ریسپانسیو و راست‌به‌چین
-
-<a id="fa-arch"></a>
-## معماری و پورت‌ها
-```
-                       ┌─► رله‌ی TCP (Railway / VPS) ──┐
-کلاینت ──► رله‌ها ─────┤                               │
-                       └─► دامنه‌ی پنل (WS/443) ───────┤
-                                                       ▼
-          gateway (نام کاربری/رمز) — تشخیص پروتکل از بایت‌های اول:
-              SOCKS5 (user/pass) | HTTP CONNECT | Shadowsocks AEAD
-                                   │
-                                   ▼
-          SOCKS5 محلی Aether (127.0.0.1:1819، بدون رمز) ──► Cloudflare
-```
-- هر رله **مستقل** است: وضعیت، retry و خطای خودش را دارد و خرابی یکی روی دیگری اثر ندارد.
-- VLESS/Trojan از همان پورت HTTP پنل سرو می‌شود (`server.mjs`). لبه‌ی Railway/Render یا reverse proxy شما TLS را روی ۴۴۳ تمام می‌کند. فقط TCP پشتیبانی می‌شود (بدون UDP و mux).
-- نسخه‌ی Aether در Dockerfile **پین** است (`ARG AETHER_VERSION=v1.5.0`) و checksum آن هنگام بیلد بررسی می‌شود.
-
-| پورت | کاربرد | دسترسی |
-| --- | --- | --- |
-| `3000` (`PORT`) | پنل (HTTP) و WebSocket ورودی VLESS/Trojan | عمومی (ترجیحاً پشت HTTPS) |
-| `RELAY_PORT` | رله‌ی TCP (gateway) | عمومی؛ فقط با نام کاربری/رمز محافظت می‌شود |
-| `1819` | SOCKS5 محلی Aether (قابل تغییر در پنل) | فقط `127.0.0.1` |
-| `1820` | پراکسی HTTP اختیاری Aether (پورت SOCKS + ۱) | فقط `127.0.0.1` |
-| تصادفی (یا `GATEWAY_PORT`) | gateway داخلی | فقط `127.0.0.1` |
-
-### تصاویر معرفی
-<p align="center">
-  <img src="pic/IMG_3758.JPG" alt="معماری و مسیر حرکت داده‌ها در ASiRi Panel" width="420">
-  <img src="pic/IMG_3759.JPG" alt="ویژگی‌های هوشمند و پیشرفته ASiRi Panel" width="420">
-</p>
-<p align="center"><sub>چپ: معماری و مسیر حرکت داده‌ها · راست: ویژگی‌های هوشمند و پیشرفته (بهترین تنظیمات، Watchdog، مدیریت تنظیمات و اعلان خطا)</sub></p>
-
-### معماری موتور Aether
-[Aether](https://github.com/CluvexStudio/Aether) یک هسته‌ی Rust در فضای کاربر است که تونل رمزنگاری‌شده را به لبه‌ی Cloudflare می‌زند و یک پراکسی SOCKS5 محلی می‌دهد.
-```
-برنامه‌ها (مرورگر، تلگرام، curl، …)
-          │  SOCKS5 (بدون رمز)
-          ▼
-   127.0.0.1:1819  ◄── --bind / AETHER_SOCKS
-          │
-          ▼
-   هسته‌ی Aether (Rust، userspace)
-   ├─ اسکنر: turbo | balanced | thorough | stealth | ironclad
-   ├─ noize: مبهم‌سازی شروع اتصال
-   ├─ اعتبارسنجی داده: gateway فقط بعد از عبور داده‌ی واقعی پذیرفته می‌شود
-   └─ اتصال مجدد خودکار + quick-reconnect به آخرین gateway سالم
-          │
-   ┌──────┼───────────────┐
-   ▼      ▼               ▼
- MASQUE  WireGuard       gool
- h3: QUIC/UDP   UDP    WireGuard داخل WireGuard
- h2: TLS/TCP           (hop بیرونی ← hop داخلی)
-   └──────┼───────────────┘
-          ▼
-   gateway لبه‌ی Cloudflare (با اسکن پیدا می‌شود)
-          ▼
-        اینترنت
-```
-
-| پورت / مسیر | کاربرد | دسترسی |
-| --- | --- | --- |
-| `1819` (TCP) | SOCKS5 محلی، **بدون رمز**؛ با `--bind` یا `AETHER_SOCKS` عوض می‌شود | فقط `127.0.0.1` |
-| پورت SOCKS + ۱ (اختیاری) | پراکسی HTTP (`--http-proxy`)؛ پنل آن را روی `1820` باز می‌کند | فقط `127.0.0.1` |
-| پورت gateway | با اسکن انتخاب می‌شود و تابع شبکه است. مثال‌های مستندات Aether: `443` (MASQUE) و `2408` (WireGuard/gool) | خروجی به Cloudflare |
-| `/data` (فقط Docker خود Aether) | هویت WARP و آخرین gateway سالم (`*-lastconn.toml`) | Volume |
-
-- MASQUE روی h3 از **UDP** (QUIC) و روی h2 از **TCP** (TLS) استفاده می‌کند. اگر شبکه UDP را می‌بندد یا کند می‌کند، `h2` را انتخاب کنید.
-- پراکسی SOCKS5 خود Aether احراز هویت ندارد؛ در ASiRi panel همین پورت فقط به gateway داخلی پنل (با نام کاربری/رمز) وصل است و نباید مستقیم به اینترنت باز شود.
-
-<a id="fa-quick"></a>
-## شروع سریع
-برای امتحان روی کامپیوتر یا سرور خودتان (نیازمند Docker با BuildKit، که در نسخه‌های جدید پیش‌فرض است):
-```bash
-git clone <آدرس-ریپوی-شما> asiri-panel && cd asiri-panel
-docker build -t asiri-panel .
-docker run -d --name asiri-panel --restart unless-stopped \
-  -p 3000:3000 -p 1080:1080 \
-  -e PANEL_USER=admin \
-  -e PANEL_PASSWORD='یک-رمز-طولانی-و-تصادفی' \
-  -e SHARE_USERNAME=myuser \
-  -e SHARE_PASSWORD='رمز-اشتراک-طولانی' \
-  -e RELAY_PORT=1080 \
-  -e RELAY_PUBLIC_HOST=IP-یا-دامنه-سرور \
-  -e RELAY_PUBLIC_PORT=1080 \
-  -e AUTO_START=1 -e SHARE_AUTO=1 \
-  -v asiri-data:/data -e TMPDIR=/data/tmp \
-  asiri-panel
-```
-> خط `-v asiri-data:/data -e TMPDIR=/data/tmp` Volume را روی `/data` وصل می‌کند و داده‌های پنل را داخل آن می‌نویسد تا تنظیمات بعد از ری‌استارت بماند. توضیح کامل: [ماندگاری و Volume](#fa-persist).
-
-۱. `http://localhost:3000` را باز کنید و با `PANEL_USER` / `PANEL_PASSWORD` وارد شوید.
-۲. دکمه‌ی بزرگ اتصال را بزنید و صبر کنید وضعیت **متصل** شود.
-۳. «ساخت آدرس عمومی» را بزنید (با `SHARE_AUTO=1` خودکار انجام می‌شود) و لینک را در کلاینت وارد کنید.
-
-> بدون هیچ رله‌ای دکمه‌ی «ساخت آدرس عمومی» خطای `No relay is enabled…` می‌دهد. حداقل یکی لازم است: `RELAY_PORT` (رله‌ی TCP) یا دامنه‌ی HTTPS پنل برای VLESS/Trojan (`INBOUND_PUBLIC_HOST`، یا دامنه‌ی خودکار Railway/Render). مراحل Railway، Render و VPS در [README-DEPLOY.md](README-DEPLOY.md).
-
-<a id="fa-panel"></a>
-## کار با پنل
-
-### تنظیمات تونل
-فقط وقتی تونل **خاموش** است قابل تغییرند و با هر استارت روی دیسک ذخیره می‌شوند.
-
-| گزینه | مقادیر | پیش‌فرض | توضیح |
-| --- | --- | --- | --- |
-| پروتکل | `masque` · `wg` · `gool` · `mim` | `masque` | |
-| ترنسپورت | `h2` · `h3` | `h2` | برای `wg` اعمال نمی‌شود |
-| حالت اسکن | `turbo` · `balanced` · `thorough` · `verified` · `ironclad` | `turbo` | `turbo` سریع‌ترین؛ `verified` و `ironclad` کندترین و دقیق‌ترین |
-| نسخه‌ی IP | `4` · `6` · `dual` | `4` | |
-| مبهم‌سازی (noize) | `default` · `off` · `light` · `firewall` · `balanced` · `gfw` · `aggressive` | `default` | `default` یعنی پرچمی به Aether داده نمی‌شود |
-| پورت SOCKS5 | ۱۰۲۴ تا ۶۵۵۳۴ | `1819` | فقط روی `127.0.0.1` |
-| پراکسی HTTP | روشن/خاموش | خاموش | روی `پورت + ۱` |
-| اتصال سریع | روشن/خاموش | **روشن** | `--quick-reconnect` / `--no-quick-reconnect` |
-
-اگر باینری Aether پیدا نشود (معمولاً فقط خارج از Docker)، به‌جای کارت اتصال، کارت «نصب Aether» نمایش داده می‌شود. دکمه‌ی نصب، نسخه‌ی پین‌شده (`AETHER_VERSION`) را دانلود و checksum آن را بررسی می‌کند. روی سیستم‌های غیر لینوکس یا معماری غیر x64/arm64 نصب پشتیبانی نمی‌شود.
-
-### کارت‌ها
-- **اتصال:** دکمه‌ی بزرگ شروع/توقف، وضعیت، مدت اتصال و Gateway انتخاب‌شده.
-- **خروجی تونل:** IP، کشور، colo و تأخیر تا Cloudflare، به‌علاوه‌ی دکمه‌ی «تست اتصال از طریق پراکسی».
-- **دسترسی از بیرون (اشتراک):** «ساخت آدرس عمومی» gateway و رله‌ها را روشن می‌کند و فقط وقتی تونل **متصل** است کار می‌کند. نام کاربری، رمز و لینک‌های هر رله و یک بلوک آماده‌ی کپی («کپی همه») اینجا نمایش داده می‌شود.
-- **بهترین کانفیگ:** به‌طور پیش‌فرض همه‌ی پروتکل‌ها و ترنسپورت‌ها را با حالت‌های `turbo` و `balanced` امتحان می‌کند (برای `wg` ترنسپورت یک‌بار امتحان می‌شود؛ پس پیش‌فرض ۱۴ ترکیب است). برای هر کاندید تا `BEST_TIMEOUT_SEC` (پیش‌فرض ۴۵ ثانیه) صبر می‌کند، سه درخواست واقعی می‌فرستد و میانه‌ی تأخیر را می‌سنجد. برنده (کمترین تأخیر) ذخیره می‌شود و تونل با آن دوباره وصل می‌شود.
-  - در این چند دقیقه تونل قطع و وصل می‌شود. «لغو جستجو» متوقفش می‌کند و در صورت لغو برنده اعمال نمی‌شود.
-  - اگر هیچ کاندیدی وصل نشود، به آخرین کانفیگ سالم برمی‌گردد.
-- **پایش و اعلان:** وضعیت watchdog، تعداد ری‌استارت‌ها، آخرین بررسی، دلیل آخرین قطعی و دکمه‌ی «ارسال اعلان آزمایشی».
-- **لاگ‌ها:** ۲۵۰ خط آخر خروجی Aether (حداکثر ۵۰۰ خط در حافظه نگه داشته می‌شود).
-
-### تنظیمات اشتراک
-- نام کاربری ۳ تا ۳۲ کاراکتر، رمز ۸ تا ۶۴ کاراکتر؛ فقط `A-Za-z0-9._~-`.
-- فقط وقتی اشتراک **خاموش** است قابل تغییر است تا لینکِ در حال استفاده زیر دست شما عوض نشود.
-- ⚠️ مقدارها **فقط در حافظه‌ی پروسه** نگه داشته می‌شوند و روی دیسک (حتی روی Volume) نمی‌روند؛ با ری‌استارت پنل از متغیرهای `SHARE_*` خوانده می‌شوند. برای ثابت ماندن لینک‌ها آن‌ها را در Variables/Environment بگذارید ([ماندگاری](#fa-persist)).
-
-<a id="fa-relays"></a>
-## رله‌ها و لینک‌ها
-
-| رله | آدرس | حداقل تنظیم |
-| --- | --- | --- |
-| TCP (Railway / VPS) | `host:port` ثابت | `RELAY_PORT` + (TCP Proxy در Railway **یا** `RELAY_PUBLIC_HOST` و `RELAY_PUBLIC_PORT`) |
-| دامنه‌ی پنل (WebSocket) | `https://دامنه` روی ۴۴۳ | به‌صورت پیش‌فرض روشن؛ فقط به دامنه‌ی HTTPS پنل نیاز دارد (Railway/Render خودکار، وگرنه `INBOUND_PUBLIC_HOST`) |
-
-**لینک‌های رله‌ی TCP** (نام پیش‌فرض: `ASiRi-Railway`، حتی روی VPS): `socks://`، `socks5://`، لینک تلگرام، `ss://` و `http://`، فقط برای پروتکل‌هایی که در `SHARE_PROTOCOLS` فعال‌اند. `SHARE_PROTOCOLS` (پیش‌فرض `socks,http,ss`) تعیین می‌کند هر پورت TCP کدام پروتکل‌ها را بپذیرد؛ مقدارهای نامعتبر نادیده گرفته می‌شوند و اگر هیچ‌کدام معتبر نباشد فقط `socks` فعال می‌ماند. رمز Shadowsocks همان رمز اشتراک است (نام کاربری استفاده نمی‌شود) و رمزگذار با `SS_CIPHER` انتخاب می‌شود: `chacha20-ietf-poly1305` (پیش‌فرض)، `aes-256-gcm`، `aes-128-gcm`.
-
-**لینک‌های دامنه‌ی پنل:** `vless://` و `trojan://` (نام‌های `ASiRi-VLESS-WS` و `ASiRi-Trojan-WS`).
-- مسیر WebSocket پیش‌فرض `/ws/<۱۲ کاراکتر hex>` است و فقط از **رمز اشتراک** مشتق می‌شود. برای مسیر دلخواه `INBOUND_WS_PATH=/my-secret-path` بگذارید (باید با `/` شروع شود، فقط `A-Za-z0-9._~-/` و نه `/api/` یا `/_next`).
-- UUID از نام کاربری و رمز اشتراک مشتق می‌شود. رمز Trojan همان UUID است.
-- برای خاموش‌کردن: `INBOUND_WS=off`؛ یا فقط یکی: `INBOUND_WS=vless` / `INBOUND_WS=trojan`.
-- ⚠️ لینک‌های تولیدشده **همیشه** روی پورت `443` با TLS ساخته می‌شوند. `INBOUND_PUBLIC_PORT` و `INBOUND_TLS` فقط روی پورت نمایش‌داده‌شده و بررسی سلامت watchdog اثر دارند، نه روی متن لینک. اگر دامنه‌تان روی ۴۴۳ با TLS در دسترس نیست، لینک آماده کار نمی‌کند و باید آن را دستی ویرایش کنید.
-- از هر IP حداکثر `INBOUND_MAX_PER_IP` (پیش‌فرض ۳۲) نشست هم‌زمان و در کل ۵۱۲ نشست مجاز است.
-
-<a id="fa-clients"></a>
-## اتصال کلاینت‌ها
-
-| می‌خواهید… | لینک | کجا وارد کنید |
-| --- | --- | --- |
-| تلگرام | لینک یک‌لمسی `https://t.me/socks?...` («افزودن به تلگرام») | با کلیک روی لینک پراکسی اضافه می‌شود |
-| اندروید / iOS / دسکتاپ (مثل v2rayNG، Streisand، Shadowrocket، Nekoray) | `ss://`، `vless://`، `trojan://` یا `socks://` | Import from clipboard / Add from URL |
-| تنظیم دستی | سرور، پورت، نام کاربری و رمز از بلوک کپی | تنظیمات پراکسی برنامه یا سیستم‌عامل |
-
-کدام لینک را انتخاب کنم؟
-- **رمزنگاری‌شده و توصیه‌شده:** Shadowsocks، VLESS+WS+TLS، Trojan+WS+TLS.
-- **SOCKS5 و HTTP CONNECT رمزنگاری ندارند.** نام کاربری، رمز و ترافیک بین کلاینت و رله متن ساده می‌رود (در پنل با «بدون رمزنگاری» مشخص شده). برای تلگرام راحت است ولی روی شبکه‌های ناامن توصیه نمی‌شود.
-- VLESS/Trojan شبیه HTTPS معمولی روی ۴۴۳ دیده می‌شود و معمولاً در شبکه‌های سخت‌گیر بهتر عمل می‌کند.
-
-تست از ترمینال:
-```bash
-curl --socks5-hostname HOST:PORT --proxy-user USER:PASS https://www.cloudflare.com/cdn-cgi/trace
-```
-خروجی باید `ip=` و `warp=` را نشان دهد.
-
-<a id="fa-persist"></a>
-## ماندگاری و Volume: چه چیزی بعد از ری‌استارت می‌ماند؟
-پنل همه‌ی داده‌هایش را در `$TMPDIR/.aether` می‌نویسد. روی Railway، Render و Docker فایل‌سیستم کانتینر موقت است و با هر ری‌استارت یا دپلوی پاک می‌شود. برای ماندگاری باید **یک Volume به کانتینر وصل کنید** و **متغیر `TMPDIR` را داخل مسیر آن بگذارید**.
-
-### سه چیزی که نباید با هم قاطی شوند
-
-| مفهوم | یعنی چه | چه مقداری بگذارم |
-| --- | --- | --- |
-| **نام Volume** | برچسب دلخواه برای شناسایی در پلتفرم؛ پنل از آن استفاده نمی‌کند | هر نامی (مثلاً `asiri-data`) |
-| **Mount path** | مسیر داخل کانتینر که Volume به آن وصل می‌شود | `/data` |
-| **متغیر `TMPDIR`** | به پنل می‌گوید داده را کجا بنویسد. **باید با Mount path شروع شود** | `/data/tmp` |
-
-با `TMPDIR=/data/tmp` داده‌ها در `/data/tmp/.aether` ذخیره می‌شوند. پوشه‌ها را خود پنل می‌سازد. اگر ساده‌تر می‌خواهید، `TMPDIR=/data` هم کار می‌کند.
-
-### Railway
-1. پروژه را باز کنید، **Add Volume** را بزنید (Ctrl/⌘+K یا راست‌کلیک روی بوم پروژه) و **سرویس پنل** را انتخاب کنید.
-2. **Mount path:** `/data`. نام Volume را Railway خودش می‌گذارد و مهم نیست.
-3. در **Variables** سرویس این را اضافه کنید:
-   ```
-   TMPDIR=/data/tmp
-   ```
-4. سرویس را **Redeploy** کنید.
-
-`RAILWAY_VOLUME_MOUNT_PATH` را خود Railway می‌گذارد؛ دستی نگذارید. پنل با آن می‌فهمد `TMPDIR` داخل Volume است. هر Volume فقط به یک سرویس وصل می‌شود.
-
-### Render
-1. سرویس پنل ← **Disks ← Add Disk**.
-2. **Name:** دلخواه. **Mount Path:** `/data`. **Size:** مثلاً ۱ GB.
-3. در **Environment:** `TMPDIR=/data/tmp`
-4. Disk فقط روی نمونه‌های پولی (غیررایگان) در دسترس است.
-
-### Docker / VPS
-```bash
-docker run -d --name asiri-panel --restart unless-stopped \
-  -v asiri-data:/data \
-  -e TMPDIR=/data/tmp \
-  ... سایر گزینه‌ها ... \
-  asiri-panel
-```
-- `asiri-data` نام دلخواه Volume و `/data` مسیر داخل کانتینر است.
-- برای پوشه‌ی مستقیم روی سرور (bind mount): `-v /opt/asiri/data:/data`
-- کانتینر با کاربر root اجرا می‌شود؛ نیازی به chown نیست.
-
-### چطور مطمئن شوم درست شد؟
-- بنر «Settings and WARP identity will be lost on restart.» دیگر نمایش داده نمی‌شود.
-- بعد از اولین استارت تونل، فایل `tunnel-config.json` باید وجود داشته باشد:
-  ```bash
-  docker exec asiri-panel ls -la /data/tmp/.aether
-  ```
-  روی Railway/Render همین مسیر را در Shell سرویس ببینید.
-- سرویس را ری‌استارت کنید. تنظیمات تونل باید سر جایش باشد.
-
-### اشتباهات رایج
-- Volume ساخته‌اید ولی `TMPDIR` را نگذاشته‌اید: داده در `/tmp` نوشته می‌شود و می‌پرد.
-- `TMPDIR` بیرون از Mount path است (مثلاً `/tmp/data` یا `/app/data`): بنر می‌ماند.
-- `PERSISTENCE_OK=1` را بدون Volume گذاشته‌اید: فقط بنر پنهان می‌شود و چیزی ماندگار نمی‌شود.
-- انتظار دارید رمز اشتراک هم روی Volume بماند: نمی‌ماند (جدول زیر).
-
-### چه چیزی می‌ماند؟
-
-| مورد | کجا ذخیره می‌شود | بعد از ری‌استارت |
-| --- | --- | --- |
-| تنظیمات تونل، آخرین کانفیگ سالم (`lastGood`) و برنده‌ی «بهترین کانفیگ» | `tunnel-config.json` در `$TMPDIR/.aether` (دسترسی ۰۶۰۰) | می‌ماند، **اگر Volume داشته باشید** |
-| باینری Aether نصب‌شده از پنل (خارج از Docker) و هویت WARP | `$TMPDIR/.aether` | می‌ماند، **اگر Volume داشته باشید** |
-| نام کاربری، رمز و «شروع خودکار» اشتراک | **فقط حافظه** (`process.env`) | **از دست می‌رود.** مقدار `SHARE_*` برمی‌گردد |
-| اگر `SHARE_*` را نگذاشته باشید | تصادفی ساخته می‌شود | **با هر ری‌استارت عوض می‌شود** و چون UUID و مسیر VLESS/Trojan از آن‌ها مشتق می‌شوند، همه‌ی لینک‌ها هم عوض می‌شوند |
-
-نتیجه: Volume برای تنظیمات تونل و هویت WARP است. برای لینک‌های ثابت، `SHARE_USERNAME` و `SHARE_PASSWORD` را حتماً در Variables/Environment بگذارید و برای اتصال خودکار بعد از ری‌استارت `AUTO_START=1` را فراموش نکنید. اگر مقدار `SHARE_*` نامعتبر باشد، پنل هشدار می‌دهد و تا ری‌استارت بعدی از مقدار تصادفی (با `SHARE_AUTO` خاموش) استفاده می‌کند.
-
-<a id="fa-stability"></a>
-## پایداری: watchdog و AUTO_START
-- **AUTO_START=1:** بعد از هر ری‌استارت پنل، تونل با تنظیمات ذخیره‌شده (یا پیش‌فرض‌ها اگر چیزی ذخیره نشده) دوباره وصل می‌شود. با `SHARE_AUTO=1` رله‌ها هم با اتصال تونل روشن می‌شوند. راه‌اندازی از طریق یک درخواست داخلی با همان `PANEL_USER`/`PANEL_PASSWORD` انجام می‌شود، پس هر دو باید تنظیم باشند. بدون `AUTO_START`، بعد از ری‌استارت تونل خاموش می‌ماند. (برای اینکه «تنظیمات ذخیره‌شده» واقعاً بماند، Volume لازم است.)
-- **Watchdog** هر ۵ ثانیه وضعیت را می‌سنجد و هر ۳۰ ثانیه یک health check واقعی انجام می‌دهد:
-  - اگر اشتراک روشن و رله‌ی WebSocket فعال باشد، بررسی از **مسیر عمومی** انجام می‌شود: پنل به دامنه‌ی عمومی خودش وصل می‌شود، با VLESS یا Trojan یک درخواست به `www.cloudflare.com/cdn-cgi/trace` می‌فرستد و انتظار پاسخ ۲۰۰ دارد.
-  - در غیر این صورت یک درخواست `curl` از پورت SOCKS5 محلی به همان آدرس می‌زند.
-- **ری‌استارت** با backoff ۲، ۴، ۸، … تا سقف ۳۰۰ ثانیه در این حالت‌ها انجام می‌شود: پروسه مرده باشد؛ ۳ health check پشت‌سرهم شکست بخورد؛ بیش از ۵ دقیقه در حالت اسکن/اتصال گیر کند.
-- بعد از ۳ استارت ناموفق پشت‌سرهم، اگر «کانفیگ سالم» متفاوتی ذخیره شده باشد، به آن برمی‌گردد. کانفیگی «سالم» ثبت می‌شود که حداقل ۶۰ ثانیه پایدار وصل مانده باشد.
-- Watchdog فقط وقتی تونل را «خواسته‌اید» دخالت می‌کند: با «قطع» دستی کاری ندارد و در زمان «بهترین کانفیگ» کنار می‌ایستد.
-- ⚠️ چون health check از مسیر عمومی است، اگر دامنه‌ی عمومی (`INBOUND_PUBLIC_HOST`) اشتباه باشد یا به همین پنل نرسد، watchdog تونل سالم را هم ری‌استارت می‌کند. اگر دامنه‌ی درست ندارید `INBOUND_WS=off` بگذارید.
-
-<a id="fa-notify"></a>
-## اعلان‌ها
-- **Webhook:** `NOTIFY_WEBHOOK_URL` (فقط `http`/`https`)؛ درخواست POST با JSON `{source,event,text,content,ts,data}`. `text` برای Slack و `content` برای Discord پر می‌شود؛ مقدار `source` همیشه `"aether-panel"` است.
-- **تلگرام:** در BotFather ربات بسازید، یک پیام به آن بدهید، `chat_id` را پیدا کنید و **هر دو** `NOTIFY_TELEGRAM_BOT_TOKEN` و `NOTIFY_TELEGRAM_CHAT_ID` را بگذارید. `NOTIFY_TELEGRAM_API` برای آدرس سفارشی API است.
-- **رویدادها** (`NOTIFY_EVENTS`، پیش‌فرض همه):
-  - `tunnel_down`: قطعی تونل و بازگشت به کانفیگ سالم
-  - `subscription_changed`: لینک‌های رله ساخته یا عوض شدند
-  - `relay_error`: خطای bind/راه‌اندازی رله یا تلاش‌های ناموفق ورود پشت‌سرهم به رله
-- پیام تکراری (هم‌رویداد و هم‌کلید) تا `NOTIFY_COOLDOWN_SEC` (پیش‌فرض ۳۰۰؛ `0` یعنی بدون محدودیت) دوباره ارسال نمی‌شود.
-- با «ارسال اعلان آزمایشی» تنظیمات را امتحان کنید؛ این پیام از فیلتر رویداد و cooldown مستثنی است.
-- ⚠️ پیام `subscription_changed` شامل **نام کاربری، رمز و لینک‌های کامل** رله است؛ فقط به کانال‌هایی بفرستید که خودتان کنترل می‌کنید.
-
-<a id="fa-env"></a>
-## مرجع متغیرهای محیطی
-نمونه‌ی توضیح‌دار و کامل: [`.env.example`](.env.example). مقدارهای عددی watchdog باید بزرگ‌تر از صفر باشند، وگرنه پیش‌فرض استفاده می‌شود.
-
-**پایه**
-
-| متغیر | پیش‌فرض | توضیح |
-| --- | --- | --- |
-| `PANEL_USER`، `PANEL_PASSWORD` | — | **الزامی.** اگر یکی خالی باشد پنل `503` می‌دهد |
-| `PORT` | `3000` | پورت پنل (Railway/Render خودشان تنظیم می‌کنند) |
-| `HOSTNAME_BIND` | `0.0.0.0` | آدرس bind پنل |
-| `TMPDIR` | پوشه‌ی temp سیستم | محل داده‌ها (`$TMPDIR/.aether`). برای ماندگاری باید **داخل Mount path Volume** باشد، مثلاً `/data/tmp` ([ماندگاری](#fa-persist)) |
-| `PERSISTENCE_OK` | — | `1` = فقط بنر ماندگاری پنهان شود؛ چیزی را ماندگار نمی‌کند |
-| `AUTO_START` | — | `1` = اتصال خودکار تونل بعد از راه‌اندازی |
-| `AETHER_BIN` | در Docker تنظیم است | مسیر باینری. جست‌وجو به‌ترتیب: `AETHER_BIN`، `$TMPDIR/.aether/aether`، `/tmp/aether/aether` |
-| `AETHER_VERSION` | در Docker `v1.5.0` | نسخه‌ی پین‌شده برای installer داخل پنل. بدون آن آخرین Release دانلود می‌شود |
-
-**اشتراک و gateway**
-
-| متغیر | پیش‌فرض | توضیح |
-| --- | --- | --- |
-| `SHARE_USERNAME`، `SHARE_PASSWORD` | تصادفی | هر دو را بگذارید تا لینک‌ها بعد از ری‌استارت عوض نشوند |
-| `SHARE_AUTO` | خاموش | `1` = رله‌ها با اتصال تونل روشن شوند |
-| `SHARE_PROTOCOLS` | `socks,http,ss` | پروتکل‌های هر پورت TCP. فقط رمزنگاری‌شده: `ss` |
-| `SS_CIPHER` | `chacha20-ietf-poly1305` | یا `aes-256-gcm` / `aes-128-gcm` |
-| `GATEWAY_PORT` | تصادفی | پورت ثابت gateway داخلی (روی `127.0.0.1`) |
-| `GATEWAY_IDLE_SEC` | `600` | مهلت بی‌کاری اتصال برقرارشده؛ به بازه‌ی ۳۰۰ تا ۶۰۰ محدود می‌شود |
-
-**رله‌ها**
-
-| متغیر | پیش‌فرض | توضیح |
-| --- | --- | --- |
-| `RELAY_PORT` | — | پورت رله‌ی TCP؛ نباید `PORT` یا `PORT+1` باشد. اگر تعریف نشده باشد و Railway TCP Proxy فعال باشد، `RAILWAY_TCP_APPLICATION_PORT` استفاده می‌شود |
-| `RELAY_BIND_HOST` | `0.0.0.0` | آدرس bind رله |
-| `RELAY_PUBLIC_HOST`، `RELAY_PUBLIC_PORT` | از Railway | آدرس عمومی رله‌ی TCP؛ خارج از Railway الزامی است |
-| `INBOUND_WS` | `vless,trojan` | `vless`، `trojan`، هر دو، یا `off` |
-| `INBOUND_WS_PATH` | مشتق از رمز | مسیر مخفی WebSocket |
-| `INBOUND_PUBLIC_HOST` | `RAILWAY_PUBLIC_DOMAIN` یا `RENDER_EXTERNAL_HOSTNAME` | دامنه‌ی HTTPS در لینک‌ها و health check |
-| `INBOUND_PUBLIC_PORT` | `443` (با TLS) | فقط نمایش و health check، نه متن لینک |
-| `INBOUND_TLS` | روشن | `0`/`off` = health check با `ws://` (پورت پیش‌فرض ۸۰)؛ لینک‌ها همچنان TLS هستند |
-| `INBOUND_MAX_PER_IP` | `32` | سقف نشست WebSocket هم‌زمان برای هر IP |
-
-متغیرهایی که Railway خودش تزریق می‌کند: `RAILWAY_PUBLIC_DOMAIN`، `RAILWAY_TCP_PROXY_DOMAIN`، `RAILWAY_TCP_PROXY_PORT`، `RAILWAY_TCP_APPLICATION_PORT`، `RAILWAY_VOLUME_MOUNT_PATH`.
-
-**Watchdog و بهترین کانفیگ**
-
-| متغیر | پیش‌فرض | توضیح |
-| --- | --- | --- |
-| `WATCHDOG_TICK_SEC` | `5` | فاصله‌ی tick |
-| `WATCHDOG_INTERVAL_SEC` | `30` | فاصله‌ی health check |
-| `WATCHDOG_PROBE_TIMEOUT_SEC` | `10` | مهلت هر health check |
-| `WATCHDOG_MAX_FAILURES` | `3` | شکست متوالی تا ری‌استارت |
-| `WATCHDOG_STUCK_SEC` | `300` | ری‌استارت اگر این‌قدر در اسکن/اتصال بماند |
-| `WATCHDOG_BACKOFF_BASE_SEC`، `WATCHDOG_BACKOFF_MAX_SEC` | `2`، `300` | backoff نمایی |
-| `WATCHDOG_FALLBACK_AFTER` | `3` | استارت ناموفق تا بازگشت به کانفیگ سالم |
-| `WATCHDOG_STABLE_SEC` | `60` | اتصال پایدار این‌قدر = «کانفیگ سالم» |
-| `BEST_TIMEOUT_SEC` | `45` | مهلت اتصال هر کاندید |
-
-**اعلان:** `NOTIFY_WEBHOOK_URL`، `NOTIFY_TELEGRAM_BOT_TOKEN`، `NOTIFY_TELEGRAM_CHAT_ID`، `NOTIFY_TELEGRAM_API` (`https://api.telegram.org`)، `NOTIFY_EVENTS` (همه)، `NOTIFY_COOLDOWN_SEC` (`300`).
-
-<a id="fa-api"></a>
-## API داخلی
-همه‌ی مسیرها پشت Basic Auth هستند، به‌جز `/healthz`.
-
-| مسیر | متد | کار |
-| --- | --- | --- |
-| `/healthz` | GET | سلامت سرویس؛ پاسخ `ok`، بدون رمز |
-| `/api/aether/status` | GET | وضعیت کامل |
-| `/api/aether/start` | POST | شروع تونل؛ بدنه‌ی JSON اختیاری با گزینه‌های تونل (مقدارهای نامعتبر با پیش‌فرض جایگزین می‌شوند) |
-| `/api/aether/stop` | POST | توقف تونل و اشتراک |
-| `/api/aether/test` | POST | تست اتصال از طریق پراکسی (trace Cloudflare) |
-| `/api/aether/install` | POST | نصب باینری Aether |
-| `/api/aether/best` | POST / GET | شروع جستجو (بدنه‌ی اختیاری `{protocols, transports, scans}`؛ محدودیت: ۸ درخواست در دقیقه) / وضعیت |
-| `/api/aether/best/cancel` | POST | لغو جستجو |
-| `/api/aether/share/start` | POST | روشن‌کردن اشتراک (فقط وقتی تونل متصل است) |
-| `/api/aether/share/stop` | POST | خاموش‌کردن اشتراک |
-| `/api/aether/share/settings` | POST | بدنه‌ی `{username, password, auto}`؛ فقط وقتی اشتراک خاموش است |
-| `/api/aether/notify/test` | POST | اعلان آزمایشی (محدودیت نرخ مشترک) |
-| `/api/aether/boot` | POST | راه‌اندازی اولیه (خودکار و idempotent) |
-
-مثال: `curl -u admin:PASSWORD https://دامنه/api/aether/status`
-
-<a id="fa-security"></a>
-## امنیت
-- رمز پنل و رمز اشتراک را **طولانی و تصادفی** بگذارید و پنل را فقط روی HTTPS باز کنید. Railway و Render خودکار HTTPS می‌دهند؛ روی VPS از Caddy یا Nginx استفاده کنید.
-- ورود ناموفق به پنل محدود می‌شود: بیش از ۲۰ تلاش اشتباه در ۱۰ دقیقه از یک IP، همان IP را ۱۰ دقیقه بلاک می‌کند (`429`). IP از هدر `X-Real-IP` و در نبودش از آخرین مقدار `X-Forwarded-For` خوانده می‌شود، پس پنل را پشت reverse proxy بگذارید و پورت ۳۰۰۰ را مستقیم به اینترنت باز نکنید؛ وگرنه این هدرها قابل جعل‌اند و محدودیت دور زده می‌شود.
-- gateway رله به ورود اشتباه عمداً کند پاسخ می‌دهد (از ۰٫۲۵ تا ۵ ثانیه) و پروب‌های Shadowsocks را بی‌صدا قطع می‌کند. بیش از ۱۰ ورود اشتباه در دقیقه یک اعلان `relay_error` می‌فرستد، اما IP بلاک نمی‌شود (پشت پراکسی‌ها همه یک IP دیده می‌شوند).
-- `RELAY_PORT` از اینترنت در دسترس است و تنها محافظ آن نام کاربری/رمز است. رمز قوی بگذارید و در صورت نیاز فقط Shadowsocks را فعال کنید: `SHARE_PROTOCOLS=ss`.
-- مسیر WebSocket (VLESS/Trojan) عمداً Basic Auth ندارد (کلاینت‌ها نمی‌توانند) و فقط با مسیر مخفی و UUID/رمزِ مشتق‌شده از اطلاعات اشتراک محافظت می‌شود؛ آن‌ها را لو ندهید. وقتی اشتراک خاموش است، این مسیر `404` می‌دهد.
-- SOCKS5 و HTTP CONNECT رمزنگاری‌شده نیستند؛ برای شبکه‌های ناامن از Shadowsocks/VLESS/Trojan استفاده کنید.
-- اعلان `subscription_changed` رمز را شامل می‌شود؛ فقط به کانال خصوصی بفرستید.
-- فایل تنظیمات تونل با دسترسی ۰۶۰۰ روی Volume نوشته می‌شود و رمز اشتراک را شامل نمی‌شود.
-- هدرهای امنیتی پیش‌فرض Next.js تنظیم شده‌اند: `X-Content-Type-Options`، `Strict-Transport-Security`، `X-Frame-Options`، `Referrer-Policy` و `Permissions-Policy`.
-
-<a id="fa-trouble"></a>
-## عیب‌یابی
-
-| مشکل | علت و راه‌حل |
-| --- | --- |
-| پنل `503` می‌دهد | `PANEL_USER` و `PANEL_PASSWORD` را تنظیم کنید |
-| پنل `429` می‌دهد | ورود ناموفق زیاد؛ ۱۰ دقیقه صبر کنید |
-| بنر «Settings and WARP identity…» | Volume بسازید (Mount path: `/data`) و `TMPDIR=/data/tmp` بگذارید؛ `TMPDIR` باید داخل Mount path باشد. جزئیات: [ماندگاری و Volume](#fa-persist) |
-| تنظیمات تونل بعد از ری‌استارت پاک می‌شود | Volume وصل نیست یا `TMPDIR` بیرون از Mount path است؛ با `ls /data/tmp/.aether` بررسی کنید |
-| «فایل اجرایی Aether پیدا نشد» | در Docker نباید رخ دهد؛ کارت نصب را بزنید یا `AETHER_BIN` را بررسی کنید |
-| بیلد Docker با `unsupported arch` شکست می‌خورد | از BuildKit استفاده کنید (`docker buildx build`) و معماری amd64 یا arm64 باشد |
-| تونل در scanning/connecting گیر می‌کند | حالت اسکن یا noize را عوض کنید یا «بهترین کانفیگ» را بزنید؛ watchdog بعد از ۵ دقیقه خودش ری‌استارت می‌کند |
-| «ابتدا تونل را وصل کنید» هنگام ساخت آدرس | اشتراک فقط وقتی تونل متصل است شروع می‌شود |
-| `No relay is enabled…` | حداقل یک رله لازم است: `RELAY_PORT` یا دامنه‌ی HTTPS پنل (`INBOUND_PUBLIC_HOST` / دامنه‌ی Railway/Render) |
-| رله‌ی TCP در حالت «منتظر آدرس عمومی» | TCP Proxy را در Railway فعال کنید یا `RELAY_PUBLIC_HOST` و `RELAY_PUBLIC_PORT` بدهید |
-| رله‌ی TCP «خطا» می‌دهد | `RELAY_PORT` با `PORT` یا `PORT+1` یکی است یا پورت اشغال است (از `1819`/`1820` هم استفاده نکنید) |
-| لینک‌ها بعد از هر ری‌استارت عوض می‌شوند | `SHARE_USERNAME` و `SHARE_PASSWORD` را در متغیرهای محیطی بگذارید (Volume آن‌ها را نگه نمی‌دارد) |
-| تونل هر چند دقیقه ری‌استارت می‌شود | health check از مسیر عمومی شکست می‌خورد: `INBOUND_PUBLIC_HOST`، گواهی TLS و ارسال هدر Upgrade در reverse proxy را بررسی کنید یا `INBOUND_WS=off` بگذارید |
-| VLESS/Trojan وصل نمی‌شود | اشتراک باید روشن باشد؛ دامنه روی ۴۴۳ با TLS در دسترس باشد؛ مسیر درست باشد؛ reverse proxy هدر Upgrade را پاس دهد |
-| «Too many requests» | محدودیت نرخ APIهای سنگین؛ چند ثانیه صبر کنید |
-| بعد از ری‌استارت تونل وصل نمی‌شود | `AUTO_START=1` و وجود باینری را بررسی کنید |
-| اعلان نمی‌رسد | «ارسال اعلان آزمایشی» را بزنید؛ توکن، `chat_id` یا Webhook را چک کنید |
-
-<a id="fa-worker"></a>
-## Cloudflare Worker (اختیاری)
-> 📖 راهنمای کامل Worker: [worker/README.md](worker/README.md) · راهنمای دپلوی: [worker/README-DEPLOY.md](worker/README-DEPLOY.md)
-
-پوشه‌ی `worker/` یک Worker مستقل است (بیرون از workspace پنل و از Dockerfile جداست). `worker/src/index.ts` دو کار می‌کند:
-- درخواست WebSocket روی `WS_PATH` را به یک مقصد TCP خام (`TARGET_HOST:TARGET_PORT`) از طریق `cloudflare:sockets` وصل می‌کند و پیام‌های باینری را بدون هیچ پردازش پروتکلی رد و بدل می‌کند؛ پس مقصد باید همان پروتکلی را بفهمد که کلاینت می‌فرستد.
-- هر درخواست دیگر (از جمله WebSocket روی مسیرهای دیگر) را به `ORIGIN` پراکسی می‌کند. با `ORIGIN` برابر آدرس پنل، دامنه‌ی Worker می‌تواند جلوی پنل قرار بگیرد و در پنل `INBOUND_PUBLIC_HOST` را روی دامنه‌ی Worker بگذارید. `WS_PATH` را روی مسیری بگذارید که با مسیر مخفی پنل یکی نباشد. اگر `ORIGIN` خالی باشد پاسخ `404` می‌دهد.
-
-```bash
-cd worker
-npm install
-# مقدارهای [vars] را در wrangler.toml تغییر دهید: ORIGIN, WS_PATH, TARGET_HOST, TARGET_PORT
-npx wrangler deploy
-```
-مقدارهای فعلی `wrangler.toml` نمونه‌ی ساختگی‌اند و باید قبل از دپلوی عوض شوند. فایل `web/wrangler.toml` ورودی (`main`) ندارد و پنل از آن استفاده نمی‌کند؛ Worker قابل دپلوی همان `worker/` است.
-
-<a id="fa-dev"></a>
-## توسعه و تست
-```bash
-pnpm install
-pnpm dev            # http://localhost:3000 (PANEL_USER و PANEL_PASSWORD را در محیط بگذارید)
-pnpm typecheck
-npm test            # فقط Node 22+؛ از aether و curl ساختگی استفاده می‌کند، نیازی به pnpm install ندارد
-pnpm dev:ws         # اجرای server.mjs برای آزمایش WebSocket ورودی (VLESS/Trojan)
-```
-- `pnpm dev` به‌تنهایی هوک WebSocket را ندارد؛ برای آزمایش VLESS/Trojan از `pnpm dev:ws` استفاده کنید.
-- ۱۴ تست: پیکربندی رله‌ها، لینک‌ها، rate limiter، backoff، اعلان‌ها، تشخیص ماندگاری، inbound و FrameParser، AUTO_START، watchdog و بهترین کانفیگ.
-- ساختار: `web/lib/` منطق سرور، `web/app/api/aether/` مسیرهای API، `web/components/` رابط، `web/server.mjs` ورودی تولید، `worker/` Cloudflare Worker، `tests/` تست‌ها.
-- مسیرهای `/api/aether/...` و نام متغیرهای `AETHER_*` عمداً تغییر نکرده‌اند، چون به برنامه‌ی Aether اشاره دارند.
-
-<a id="fa-credits"></a>
-## قدردانی و مجوز
-- تونل: [Aether](https://github.com/CluvexStudio/Aether) ساخته‌ی CluvexStudio.
-- نگهداری و به‌روزرسانی ASiRi panel: [soroushse7o](https://github.com/soroushse7o)
-- مجوز: GNU AGPL v3؛ متن کامل در [LICENSE](LICENSE).
+> 📚 این پروژه بیشتر جنبه‌ی **آموزشی** دارد و برای شناخت بهتر شبکه و امنیت ساخته شده است. استفاده از آن برخلاف قوانین کشور یا سرویس مورد استفاده**بر عهده‌ی خود شخص** است و نویسنده هیچ مسئولیتی در این باره ندارد.
 
 ---
 
@@ -935,6 +478,463 @@ This build keeps the original ASiRi dark-green interface and adds the SE7O-SNA p
 - **Settings:** login text, default WebSocket path, timezone offset, default quotas and expiry, monthly limit, keep-alive interval/toggles, auto-disable of expired inbounds, plus backup and restore.
 
 All SE7O data lives in `sevo-panel.json` under `os.tmpdir()/.aether`, written atomically with mode `0600`. The API is served by the single catch-all handler `web/app/api/sevo/[...path]/route.ts`, behind the same Basic Auth as the rest of the panel.
+
+<a id="fa"></a>
+# 🇮🇷 فارسی
+
+## فهرست
+1. [این پروژه چیست؟](#fa-what)
+2. [امکانات](#fa-features)
+3. [معماری و پورت‌ها](#fa-arch)
+4. [شروع سریع](#fa-quick)
+5. [کار با پنل](#fa-panel)
+6. [رله‌ها و لینک‌ها](#fa-relays)
+7. [اتصال کلاینت‌ها](#fa-clients)
+8. [ماندگاری و Volume](#fa-persist)
+9. [پایداری: watchdog و AUTO_START](#fa-stability)
+10. [اعلان‌ها](#fa-notify)
+11. [مرجع متغیرهای محیطی](#fa-env)
+12. [API داخلی](#fa-api)
+13. [امنیت](#fa-security)
+14. [عیب‌یابی](#fa-trouble)
+15. [Cloudflare Worker (اختیاری)](#fa-worker)
+16. [توسعه و تست](#fa-dev)
+17. [قدردانی و مجوز](#fa-credits)
+
+<a id="fa-what"></a>
+## این پروژه چیست؟
+[Aether](https://github.com/CluvexStudio/Aether) یک کلاینت تونل مبتنی بر Cloudflare است که فقط یک پراکسی SOCKS5 روی `127.0.0.1:1819` **داخل همان ماشین** باز می‌کند. ASiRi panel (یک برنامه‌ی Next.js) سه کار انجام می‌دهد:
+
+1. Aether را اجرا و مدیریت می‌کند: شروع/توقف، لاگ زنده، تست اتصال، انتخاب پروتکل و حالت اسکن.
+2. یک **gateway با نام کاربری و رمز** جلوی آن می‌گذارد و از دو رله به بیرون می‌رساند. نتیجه یک آدرس عمومی است که گوشی یا کامپیوترتان به آن وصل می‌شود.
+3. تونل را **زنده نگه می‌دارد** (watchdog)، بهترین کانفیگ را پیدا می‌کند و در صورت قطعی اعلان می‌فرستد.
+
+<a id="fa-features"></a>
+## امکانات
+- شروع/توقف با یک دکمه؛ پروتکل (`masque`، `wg`، `gool`، `mim`)، ترنسپورت (`h2`/`h3`)، حالت اسکن، نسخه‌ی IP، noize، پورت، پراکسی HTTP و اتصال سریع
+- وضعیت زنده، gateway انتخاب‌شده، IP و کشور خروجی، تأخیر، مدت اتصال، لاگ و تست اتصال
+- **دو رله‌ی مستقل:** رله‌ی TCP (Railway TCP Proxy یا VPS خودتان) و دامنه‌ی پنل (WebSocket روی ۴۴۳)
+- **لینک‌ها:** SOCKS5 (`socks://` و `socks5://`)، لینک یک‌لمسی تلگرام، Shadowsocks AEAD (`ss://`)، HTTP CONNECT، VLESS+WS+TLS و Trojan+WS+TLS
+- **Watchdog** با backoff نمایی و بازگشت خودکار به آخرین کانفیگ سالم
+- **بهترین کانفیگ:** امتحان خودکار ترکیب پروتکل × ترنسپورت × حالت اسکن و ذخیره‌ی برنده
+- ذخیره‌ی تنظیمات تونل روی دیسک (روی Volume) و `AUTO_START=1` برای اتصال خودکار بعد از هر ری‌استارت
+- اعلان با Webhook (Slack/Discord/…) و ربات تلگرام
+- Basic Auth روی کل پنل، محدودیت نرخ ورود ناموفق و کند کردن عمدی حدس رمز در gateway
+- رابط ریسپانسیو و راست‌به‌چین
+
+<a id="fa-arch"></a>
+## معماری و پورت‌ها
+```
+                       ┌─► رله‌ی TCP (Railway / VPS) ──┐
+کلاینت ──► رله‌ها ─────┤                               │
+                       └─► دامنه‌ی پنل (WS/443) ───────┤
+                                                       ▼
+          gateway (نام کاربری/رمز) — تشخیص پروتکل از بایت‌های اول:
+              SOCKS5 (user/pass) | HTTP CONNECT | Shadowsocks AEAD
+                                   │
+                                   ▼
+          SOCKS5 محلی Aether (127.0.0.1:1819، بدون رمز) ──► Cloudflare
+```
+- هر رله **مستقل** است: وضعیت، retry و خطای خودش را دارد و خرابی یکی روی دیگری اثر ندارد.
+- VLESS/Trojan از همان پورت HTTP پنل سرو می‌شود (`server.mjs`). لبه‌ی Railway/Render یا reverse proxy شما TLS را روی ۴۴۳ تمام می‌کند. فقط TCP پشتیبانی می‌شود (بدون UDP و mux).
+- نسخه‌ی Aether در Dockerfile **پین** است (`ARG AETHER_VERSION=v1.5.0`) و checksum آن هنگام بیلد بررسی می‌شود.
+
+| پورت | کاربرد | دسترسی |
+| --- | --- | --- |
+| `3000` (`PORT`) | پنل (HTTP) و WebSocket ورودی VLESS/Trojan | عمومی (ترجیحاً پشت HTTPS) |
+| `RELAY_PORT` | رله‌ی TCP (gateway) | عمومی؛ فقط با نام کاربری/رمز محافظت می‌شود |
+| `1819` | SOCKS5 محلی Aether (قابل تغییر در پنل) | فقط `127.0.0.1` |
+| `1820` | پراکسی HTTP اختیاری Aether (پورت SOCKS + ۱) | فقط `127.0.0.1` |
+| تصادفی (یا `GATEWAY_PORT`) | gateway داخلی | فقط `127.0.0.1` |
+
+### تصاویر معرفی
+<p align="center">
+  <img src="pic/IMG_3758.JPG" alt="معماری و مسیر حرکت داده‌ها در ASiRi Panel" width="420">
+  <img src="pic/IMG_3759.JPG" alt="ویژگی‌های هوشمند و پیشرفته ASiRi Panel" width="420">
+</p>
+<p align="center"><sub>چپ: معماری و مسیر حرکت داده‌ها · راست: ویژگی‌های هوشمند و پیشرفته (بهترین تنظیمات، Watchdog، مدیریت تنظیمات و اعلان خطا)</sub></p>
+
+### معماری موتور Aether
+[Aether](https://github.com/CluvexStudio/Aether) یک هسته‌ی Rust در فضای کاربر است که تونل رمزنگاری‌شده را به لبه‌ی Cloudflare می‌زند و یک پراکسی SOCKS5 محلی می‌دهد.
+```
+برنامه‌ها (مرورگر، تلگرام، curl، …)
+          │  SOCKS5 (بدون رمز)
+          ▼
+   127.0.0.1:1819  ◄── --bind / AETHER_SOCKS
+          │
+          ▼
+   هسته‌ی Aether (Rust، userspace)
+   ├─ اسکنر: turbo | balanced | thorough | stealth | ironclad
+   ├─ noize: مبهم‌سازی شروع اتصال
+   ├─ اعتبارسنجی داده: gateway فقط بعد از عبور داده‌ی واقعی پذیرفته می‌شود
+   └─ اتصال مجدد خودکار + quick-reconnect به آخرین gateway سالم
+          │
+   ┌──────┼───────────────┐
+   ▼      ▼               ▼
+ MASQUE  WireGuard       gool
+ h3: QUIC/UDP   UDP    WireGuard داخل WireGuard
+ h2: TLS/TCP           (hop بیرونی ← hop داخلی)
+   └──────┼───────────────┘
+          ▼
+   gateway لبه‌ی Cloudflare (با اسکن پیدا می‌شود)
+          ▼
+        اینترنت
+```
+
+| پورت / مسیر | کاربرد | دسترسی |
+| --- | --- | --- |
+| `1819` (TCP) | SOCKS5 محلی، **بدون رمز**؛ با `--bind` یا `AETHER_SOCKS` عوض می‌شود | فقط `127.0.0.1` |
+| پورت SOCKS + ۱ (اختیاری) | پراکسی HTTP (`--http-proxy`)؛ پنل آن را روی `1820` باز می‌کند | فقط `127.0.0.1` |
+| پورت gateway | با اسکن انتخاب می‌شود و تابع شبکه است. مثال‌های مستندات Aether: `443` (MASQUE) و `2408` (WireGuard/gool) | خروجی به Cloudflare |
+| `/data` (فقط Docker خود Aether) | هویت WARP و آخرین gateway سالم (`*-lastconn.toml`) | Volume |
+
+- MASQUE روی h3 از **UDP** (QUIC) و روی h2 از **TCP** (TLS) استفاده می‌کند. اگر شبکه UDP را می‌بندد یا کند می‌کند، `h2` را انتخاب کنید.
+- پراکسی SOCKS5 خود Aether احراز هویت ندارد؛ در ASiRi panel همین پورت فقط به gateway داخلی پنل (با نام کاربری/رمز) وصل است و نباید مستقیم به اینترنت باز شود.
+
+<a id="fa-quick"></a>
+## شروع سریع
+برای امتحان روی کامپیوتر یا سرور خودتان (نیازمند Docker با BuildKit، که در نسخه‌های جدید پیش‌فرض است):
+```bash
+git clone <آدرس-ریپوی-شما> asiri-panel && cd asiri-panel
+docker build -t asiri-panel .
+docker run -d --name asiri-panel --restart unless-stopped \
+  -p 3000:3000 -p 1080:1080 \
+  -e PANEL_USER=admin \
+  -e PANEL_PASSWORD='یک-رمز-طولانی-و-تصادفی' \
+  -e SHARE_USERNAME=myuser \
+  -e SHARE_PASSWORD='رمز-اشتراک-طولانی' \
+  -e RELAY_PORT=1080 \
+  -e RELAY_PUBLIC_HOST=IP-یا-دامنه-سرور \
+  -e RELAY_PUBLIC_PORT=1080 \
+  -e AUTO_START=1 -e SHARE_AUTO=1 \
+  -v asiri-data:/data -e TMPDIR=/data/tmp \
+  asiri-panel
+```
+> خط `-v asiri-data:/data -e TMPDIR=/data/tmp` Volume را روی `/data` وصل می‌کند و داده‌های پنل را داخل آن می‌نویسد تا تنظیمات بعد از ری‌استارت بماند. توضیح کامل: [ماندگاری و Volume](#fa-persist).
+
+۱. `http://localhost:3000` را باز کنید و با `PANEL_USER` / `PANEL_PASSWORD` وارد شوید.
+۲. دکمه‌ی بزرگ اتصال را بزنید و صبر کنید وضعیت **متصل** شود.
+۳. «ساخت آدرس عمومی» را بزنید (با `SHARE_AUTO=1` خودکار انجام می‌شود) و لینک را در کلاینت وارد کنید.
+
+> بدون هیچ رله‌ای دکمه‌ی «ساخت آدرس عمومی» خطای `No relay is enabled…` می‌دهد. حداقل یکی لازم است: `RELAY_PORT` (رله‌ی TCP) یا دامنه‌ی HTTPS پنل برای VLESS/Trojan (`INBOUND_PUBLIC_HOST`، یا دامنه‌ی خودکار Railway/Render). مراحل Railway، Render و VPS در [README-DEPLOY.md](README-DEPLOY.md).
+
+<a id="fa-panel"></a>
+## کار با پنل
+
+### تنظیمات تونل
+فقط وقتی تونل **خاموش** است قابل تغییرند و با هر استارت روی دیسک ذخیره می‌شوند.
+
+| گزینه | مقادیر | پیش‌فرض | توضیح |
+| --- | --- | --- | --- |
+| پروتکل | `masque` · `wg` · `gool` · `mim` | `masque` | |
+| ترنسپورت | `h2` · `h3` | `h2` | برای `wg` اعمال نمی‌شود |
+| حالت اسکن | `turbo` · `balanced` · `thorough` · `verified` · `ironclad` | `turbo` | `turbo` سریع‌ترین؛ `verified` و `ironclad` کندترین و دقیق‌ترین |
+| نسخه‌ی IP | `4` · `6` · `dual` | `4` | |
+| مبهم‌سازی (noize) | `default` · `off` · `light` · `firewall` · `balanced` · `gfw` · `aggressive` | `default` | `default` یعنی پرچمی به Aether داده نمی‌شود |
+| پورت SOCKS5 | ۱۰۲۴ تا ۶۵۵۳۴ | `1819` | فقط روی `127.0.0.1` |
+| پراکسی HTTP | روشن/خاموش | خاموش | روی `پورت + ۱` |
+| اتصال سریع | روشن/خاموش | **روشن** | `--quick-reconnect` / `--no-quick-reconnect` |
+
+اگر باینری Aether پیدا نشود (معمولاً فقط خارج از Docker)، به‌جای کارت اتصال، کارت «نصب Aether» نمایش داده می‌شود. دکمه‌ی نصب، نسخه‌ی پین‌شده (`AETHER_VERSION`) را دانلود و checksum آن را بررسی می‌کند. روی سیستم‌های غیر لینوکس یا معماری غیر x64/arm64 نصب پشتیبانی نمی‌شود.
+
+### کارت‌ها
+- **اتصال:** دکمه‌ی بزرگ شروع/توقف، وضعیت، مدت اتصال و Gateway انتخاب‌شده.
+- **خروجی تونل:** IP، کشور، colo و تأخیر تا Cloudflare، به‌علاوه‌ی دکمه‌ی «تست اتصال از طریق پراکسی».
+- **دسترسی از بیرون (اشتراک):** «ساخت آدرس عمومی» gateway و رله‌ها را روشن می‌کند و فقط وقتی تونل **متصل** است کار می‌کند. نام کاربری، رمز و لینک‌های هر رله و یک بلوک آماده‌ی کپی («کپی همه») اینجا نمایش داده می‌شود.
+- **بهترین کانفیگ:** به‌طور پیش‌فرض همه‌ی پروتکل‌ها و ترنسپورت‌ها را با حالت‌های `turbo` و `balanced` امتحان می‌کند (برای `wg` ترنسپورت یک‌بار امتحان می‌شود؛ پس پیش‌فرض ۱۴ ترکیب است). برای هر کاندید تا `BEST_TIMEOUT_SEC` (پیش‌فرض ۴۵ ثانیه) صبر می‌کند، سه درخواست واقعی می‌فرستد و میانه‌ی تأخیر را می‌سنجد. برنده (کمترین تأخیر) ذخیره می‌شود و تونل با آن دوباره وصل می‌شود.
+  - در این چند دقیقه تونل قطع و وصل می‌شود. «لغو جستجو» متوقفش می‌کند و در صورت لغو برنده اعمال نمی‌شود.
+  - اگر هیچ کاندیدی وصل نشود، به آخرین کانفیگ سالم برمی‌گردد.
+- **پایش و اعلان:** وضعیت watchdog، تعداد ری‌استارت‌ها، آخرین بررسی، دلیل آخرین قطعی و دکمه‌ی «ارسال اعلان آزمایشی».
+- **لاگ‌ها:** ۲۵۰ خط آخر خروجی Aether (حداکثر ۵۰۰ خط در حافظه نگه داشته می‌شود).
+
+### تنظیمات اشتراک
+- نام کاربری ۳ تا ۳۲ کاراکتر، رمز ۸ تا ۶۴ کاراکتر؛ فقط `A-Za-z0-9._~-`.
+- فقط وقتی اشتراک **خاموش** است قابل تغییر است تا لینکِ در حال استفاده زیر دست شما عوض نشود.
+- ⚠️ مقدارها **فقط در حافظه‌ی پروسه** نگه داشته می‌شوند و روی دیسک (حتی روی Volume) نمی‌روند؛ با ری‌استارت پنل از متغیرهای `SHARE_*` خوانده می‌شوند. برای ثابت ماندن لینک‌ها آن‌ها را در Variables/Environment بگذارید ([ماندگاری](#fa-persist)).
+
+<a id="fa-relays"></a>
+## رله‌ها و لینک‌ها
+
+| رله | آدرس | حداقل تنظیم |
+| --- | --- | --- |
+| TCP (Railway / VPS) | `host:port` ثابت | `RELAY_PORT` + (TCP Proxy در Railway **یا** `RELAY_PUBLIC_HOST` و `RELAY_PUBLIC_PORT`) |
+| دامنه‌ی پنل (WebSocket) | `https://دامنه` روی ۴۴۳ | به‌صورت پیش‌فرض روشن؛ فقط به دامنه‌ی HTTPS پنل نیاز دارد (Railway/Render خودکار، وگرنه `INBOUND_PUBLIC_HOST`) |
+
+**لینک‌های رله‌ی TCP** (نام پیش‌فرض: `ASiRi-Railway`، حتی روی VPS): `socks://`، `socks5://`، لینک تلگرام، `ss://` و `http://`، فقط برای پروتکل‌هایی که در `SHARE_PROTOCOLS` فعال‌اند. `SHARE_PROTOCOLS` (پیش‌فرض `socks,http,ss`) تعیین می‌کند هر پورت TCP کدام پروتکل‌ها را بپذیرد؛ مقدارهای نامعتبر نادیده گرفته می‌شوند و اگر هیچ‌کدام معتبر نباشد فقط `socks` فعال می‌ماند. رمز Shadowsocks همان رمز اشتراک است (نام کاربری استفاده نمی‌شود) و رمزگذار با `SS_CIPHER` انتخاب می‌شود: `chacha20-ietf-poly1305` (پیش‌فرض)، `aes-256-gcm`، `aes-128-gcm`.
+
+**لینک‌های دامنه‌ی پنل:** `vless://` و `trojan://` (نام‌های `ASiRi-VLESS-WS` و `ASiRi-Trojan-WS`).
+- مسیر WebSocket پیش‌فرض `/ws/<۱۲ کاراکتر hex>` است و فقط از **رمز اشتراک** مشتق می‌شود. برای مسیر دلخواه `INBOUND_WS_PATH=/my-secret-path` بگذارید (باید با `/` شروع شود، فقط `A-Za-z0-9._~-/` و نه `/api/` یا `/_next`).
+- UUID از نام کاربری و رمز اشتراک مشتق می‌شود. رمز Trojan همان UUID است.
+- برای خاموش‌کردن: `INBOUND_WS=off`؛ یا فقط یکی: `INBOUND_WS=vless` / `INBOUND_WS=trojan`.
+- ⚠️ لینک‌های تولیدشده **همیشه** روی پورت `443` با TLS ساخته می‌شوند. `INBOUND_PUBLIC_PORT` و `INBOUND_TLS` فقط روی پورت نمایش‌داده‌شده و بررسی سلامت watchdog اثر دارند، نه روی متن لینک. اگر دامنه‌تان روی ۴۴۳ با TLS در دسترس نیست، لینک آماده کار نمی‌کند و باید آن را دستی ویرایش کنید.
+- از هر IP حداکثر `INBOUND_MAX_PER_IP` (پیش‌فرض ۳۲) نشست هم‌زمان و در کل ۵۱۲ نشست مجاز است.
+
+<a id="fa-clients"></a>
+## اتصال کلاینت‌ها
+
+| می‌خواهید… | لینک | کجا وارد کنید |
+| --- | --- | --- |
+| تلگرام | لینک یک‌لمسی `https://t.me/socks?...` («افزودن به تلگرام») | با کلیک روی لینک پراکسی اضافه می‌شود |
+| اندروید / iOS / دسکتاپ (مثل v2rayNG، Streisand، Shadowrocket، Nekoray) | `ss://`، `vless://`، `trojan://` یا `socks://` | Import from clipboard / Add from URL |
+| تنظیم دستی | سرور، پورت، نام کاربری و رمز از بلوک کپی | تنظیمات پراکسی برنامه یا سیستم‌عامل |
+
+کدام لینک را انتخاب کنم؟
+- **رمزنگاری‌شده و توصیه‌شده:** Shadowsocks، VLESS+WS+TLS، Trojan+WS+TLS.
+- **SOCKS5 و HTTP CONNECT رمزنگاری ندارند.** نام کاربری، رمز و ترافیک بین کلاینت و رله متن ساده می‌رود (در پنل با «بدون رمزنگاری» مشخص شده). برای تلگرام راحت است ولی روی شبکه‌های ناامن توصیه نمی‌شود.
+- VLESS/Trojan شبیه HTTPS معمولی روی ۴۴۳ دیده می‌شود و معمولاً در شبکه‌های سخت‌گیر بهتر عمل می‌کند.
+
+تست از ترمینال:
+```bash
+curl --socks5-hostname HOST:PORT --proxy-user USER:PASS https://www.cloudflare.com/cdn-cgi/trace
+```
+خروجی باید `ip=` و `warp=` را نشان دهد.
+
+<a id="fa-persist"></a>
+## ماندگاری و Volume: چه چیزی بعد از ری‌استارت می‌ماند؟
+پنل همه‌ی داده‌هایش را در `$TMPDIR/.aether` می‌نویسد. روی Railway، Render و Docker فایل‌سیستم کانتینر موقت است و با هر ری‌استارت یا دپلوی پاک می‌شود. برای ماندگاری باید **یک Volume به کانتینر وصل کنید** و **متغیر `TMPDIR` را داخل مسیر آن بگذارید**.
+
+### سه چیزی که نباید با هم قاطی شوند
+
+| مفهوم | یعنی چه | چه مقداری بگذارم |
+| --- | --- | --- |
+| **نام Volume** | برچسب دلخواه برای شناسایی در پلتفرم؛ پنل از آن استفاده نمی‌کند | هر نامی (مثلاً `asiri-data`) |
+| **Mount path** | مسیر داخل کانتینر که Volume به آن وصل می‌شود | `/data` |
+| **متغیر `TMPDIR`** | به پنل می‌گوید داده را کجا بنویسد. **باید با Mount path شروع شود** | `/data/tmp` |
+
+با `TMPDIR=/data/tmp` داده‌ها در `/data/tmp/.aether` ذخیره می‌شوند. پوشه‌ها را خود پنل می‌سازد. اگر ساده‌تر می‌خواهید، `TMPDIR=/data` هم کار می‌کند.
+
+### Railway
+1. پروژه را باز کنید، **Add Volume** را بزنید (Ctrl/⌘+K یا راست‌کلیک روی بوم پروژه) و **سرویس پنل** را انتخاب کنید.
+2. **Mount path:** `/data`. نام Volume را Railway خودش می‌گذارد و مهم نیست.
+3. در **Variables** سرویس این را اضافه کنید:
+   ```
+   TMPDIR=/data/tmp
+   ```
+4. سرویس را **Redeploy** کنید.
+
+`RAILWAY_VOLUME_MOUNT_PATH` را خود Railway می‌گذارد؛ دستی نگذارید. پنل با آن می‌فهمد `TMPDIR` داخل Volume است. هر Volume فقط به یک سرویس وصل می‌شود.
+
+### Render
+1. سرویس پنل ← **Disks ← Add Disk**.
+2. **Name:** دلخواه. **Mount Path:** `/data`. **Size:** مثلاً ۱ GB.
+3. در **Environment:** `TMPDIR=/data/tmp`
+4. Disk فقط روی نمونه‌های پولی (غیررایگان) در دسترس است.
+
+### Docker / VPS
+```bash
+docker run -d --name asiri-panel --restart unless-stopped \
+  -v asiri-data:/data \
+  -e TMPDIR=/data/tmp \
+  ... سایر گزینه‌ها ... \
+  asiri-panel
+```
+- `asiri-data` نام دلخواه Volume و `/data` مسیر داخل کانتینر است.
+- برای پوشه‌ی مستقیم روی سرور (bind mount): `-v /opt/asiri/data:/data`
+- کانتینر با کاربر root اجرا می‌شود؛ نیازی به chown نیست.
+
+### چطور مطمئن شوم درست شد؟
+- بنر «Settings and WARP identity will be lost on restart.» دیگر نمایش داده نمی‌شود.
+- بعد از اولین استارت تونل، فایل `tunnel-config.json` باید وجود داشته باشد:
+  ```bash
+  docker exec asiri-panel ls -la /data/tmp/.aether
+  ```
+  روی Railway/Render همین مسیر را در Shell سرویس ببینید.
+- سرویس را ری‌استارت کنید. تنظیمات تونل باید سر جایش باشد.
+
+### اشتباهات رایج
+- Volume ساخته‌اید ولی `TMPDIR` را نگذاشته‌اید: داده در `/tmp` نوشته می‌شود و می‌پرد.
+- `TMPDIR` بیرون از Mount path است (مثلاً `/tmp/data` یا `/app/data`): بنر می‌ماند.
+- `PERSISTENCE_OK=1` را بدون Volume گذاشته‌اید: فقط بنر پنهان می‌شود و چیزی ماندگار نمی‌شود.
+- انتظار دارید رمز اشتراک هم روی Volume بماند: نمی‌ماند (جدول زیر).
+
+### چه چیزی می‌ماند؟
+
+| مورد | کجا ذخیره می‌شود | بعد از ری‌استارت |
+| --- | --- | --- |
+| تنظیمات تونل، آخرین کانفیگ سالم (`lastGood`) و برنده‌ی «بهترین کانفیگ» | `tunnel-config.json` در `$TMPDIR/.aether` (دسترسی ۰۶۰۰) | می‌ماند، **اگر Volume داشته باشید** |
+| باینری Aether نصب‌شده از پنل (خارج از Docker) و هویت WARP | `$TMPDIR/.aether` | می‌ماند، **اگر Volume داشته باشید** |
+| نام کاربری، رمز و «شروع خودکار» اشتراک | **فقط حافظه** (`process.env`) | **از دست می‌رود.** مقدار `SHARE_*` برمی‌گردد |
+| اگر `SHARE_*` را نگذاشته باشید | تصادفی ساخته می‌شود | **با هر ری‌استارت عوض می‌شود** و چون UUID و مسیر VLESS/Trojan از آن‌ها مشتق می‌شوند، همه‌ی لینک‌ها هم عوض می‌شوند |
+
+نتیجه: Volume برای تنظیمات تونل و هویت WARP است. برای لینک‌های ثابت، `SHARE_USERNAME` و `SHARE_PASSWORD` را حتماً در Variables/Environment بگذارید و برای اتصال خودکار بعد از ری‌استارت `AUTO_START=1` را فراموش نکنید. اگر مقدار `SHARE_*` نامعتبر باشد، پنل هشدار می‌دهد و تا ری‌استارت بعدی از مقدار تصادفی (با `SHARE_AUTO` خاموش) استفاده می‌کند.
+
+<a id="fa-stability"></a>
+## پایداری: watchdog و AUTO_START
+- **AUTO_START=1:** بعد از هر ری‌استارت پنل، تونل با تنظیمات ذخیره‌شده (یا پیش‌فرض‌ها اگر چیزی ذخیره نشده) دوباره وصل می‌شود. با `SHARE_AUTO=1` رله‌ها هم با اتصال تونل روشن می‌شوند. راه‌اندازی از طریق یک درخواست داخلی با همان `PANEL_USER`/`PANEL_PASSWORD` انجام می‌شود، پس هر دو باید تنظیم باشند. بدون `AUTO_START`، بعد از ری‌استارت تونل خاموش می‌ماند. (برای اینکه «تنظیمات ذخیره‌شده» واقعاً بماند، Volume لازم است.)
+- **Watchdog** هر ۵ ثانیه وضعیت را می‌سنجد و هر ۳۰ ثانیه یک health check واقعی انجام می‌دهد:
+  - اگر اشتراک روشن و رله‌ی WebSocket فعال باشد، بررسی از **مسیر عمومی** انجام می‌شود: پنل به دامنه‌ی عمومی خودش وصل می‌شود، با VLESS یا Trojan یک درخواست به `www.cloudflare.com/cdn-cgi/trace` می‌فرستد و انتظار پاسخ ۲۰۰ دارد.
+  - در غیر این صورت یک درخواست `curl` از پورت SOCKS5 محلی به همان آدرس می‌زند.
+- **ری‌استارت** با backoff ۲، ۴، ۸، … تا سقف ۳۰۰ ثانیه در این حالت‌ها انجام می‌شود: پروسه مرده باشد؛ ۳ health check پشت‌سرهم شکست بخورد؛ بیش از ۵ دقیقه در حالت اسکن/اتصال گیر کند.
+- بعد از ۳ استارت ناموفق پشت‌سرهم، اگر «کانفیگ سالم» متفاوتی ذخیره شده باشد، به آن برمی‌گردد. کانفیگی «سالم» ثبت می‌شود که حداقل ۶۰ ثانیه پایدار وصل مانده باشد.
+- Watchdog فقط وقتی تونل را «خواسته‌اید» دخالت می‌کند: با «قطع» دستی کاری ندارد و در زمان «بهترین کانفیگ» کنار می‌ایستد.
+- ⚠️ چون health check از مسیر عمومی است، اگر دامنه‌ی عمومی (`INBOUND_PUBLIC_HOST`) اشتباه باشد یا به همین پنل نرسد، watchdog تونل سالم را هم ری‌استارت می‌کند. اگر دامنه‌ی درست ندارید `INBOUND_WS=off` بگذارید.
+
+<a id="fa-notify"></a>
+## اعلان‌ها
+- **Webhook:** `NOTIFY_WEBHOOK_URL` (فقط `http`/`https`)؛ درخواست POST با JSON `{source,event,text,content,ts,data}`. `text` برای Slack و `content` برای Discord پر می‌شود؛ مقدار `source` همیشه `"aether-panel"` است.
+- **تلگرام:** در BotFather ربات بسازید، یک پیام به آن بدهید، `chat_id` را پیدا کنید و **هر دو** `NOTIFY_TELEGRAM_BOT_TOKEN` و `NOTIFY_TELEGRAM_CHAT_ID` را بگذارید. `NOTIFY_TELEGRAM_API` برای آدرس سفارشی API است.
+- **رویدادها** (`NOTIFY_EVENTS`، پیش‌فرض همه):
+  - `tunnel_down`: قطعی تونل و بازگشت به کانفیگ سالم
+  - `subscription_changed`: لینک‌های رله ساخته یا عوض شدند
+  - `relay_error`: خطای bind/راه‌اندازی رله یا تلاش‌های ناموفق ورود پشت‌سرهم به رله
+- پیام تکراری (هم‌رویداد و هم‌کلید) تا `NOTIFY_COOLDOWN_SEC` (پیش‌فرض ۳۰۰؛ `0` یعنی بدون محدودیت) دوباره ارسال نمی‌شود.
+- با «ارسال اعلان آزمایشی» تنظیمات را امتحان کنید؛ این پیام از فیلتر رویداد و cooldown مستثنی است.
+- ⚠️ پیام `subscription_changed` شامل **نام کاربری، رمز و لینک‌های کامل** رله است؛ فقط به کانال‌هایی بفرستید که خودتان کنترل می‌کنید.
+
+<a id="fa-env"></a>
+## مرجع متغیرهای محیطی
+نمونه‌ی توضیح‌دار و کامل: [`.env.example`](.env.example). مقدارهای عددی watchdog باید بزرگ‌تر از صفر باشند، وگرنه پیش‌فرض استفاده می‌شود.
+
+**پایه**
+
+| متغیر | پیش‌فرض | توضیح |
+| --- | --- | --- |
+| `PANEL_USER`، `PANEL_PASSWORD` | — | **الزامی.** اگر یکی خالی باشد پنل `503` می‌دهد |
+| `PORT` | `3000` | پورت پنل (Railway/Render خودشان تنظیم می‌کنند) |
+| `HOSTNAME_BIND` | `0.0.0.0` | آدرس bind پنل |
+| `TMPDIR` | پوشه‌ی temp سیستم | محل داده‌ها (`$TMPDIR/.aether`). برای ماندگاری باید **داخل Mount path Volume** باشد، مثلاً `/data/tmp` ([ماندگاری](#fa-persist)) |
+| `PERSISTENCE_OK` | — | `1` = فقط بنر ماندگاری پنهان شود؛ چیزی را ماندگار نمی‌کند |
+| `AUTO_START` | — | `1` = اتصال خودکار تونل بعد از راه‌اندازی |
+| `AETHER_BIN` | در Docker تنظیم است | مسیر باینری. جست‌وجو به‌ترتیب: `AETHER_BIN`، `$TMPDIR/.aether/aether`، `/tmp/aether/aether` |
+| `AETHER_VERSION` | در Docker `v1.5.0` | نسخه‌ی پین‌شده برای installer داخل پنل. بدون آن آخرین Release دانلود می‌شود |
+
+**اشتراک و gateway**
+
+| متغیر | پیش‌فرض | توضیح |
+| --- | --- | --- |
+| `SHARE_USERNAME`، `SHARE_PASSWORD` | تصادفی | هر دو را بگذارید تا لینک‌ها بعد از ری‌استارت عوض نشوند |
+| `SHARE_AUTO` | خاموش | `1` = رله‌ها با اتصال تونل روشن شوند |
+| `SHARE_PROTOCOLS` | `socks,http,ss` | پروتکل‌های هر پورت TCP. فقط رمزنگاری‌شده: `ss` |
+| `SS_CIPHER` | `chacha20-ietf-poly1305` | یا `aes-256-gcm` / `aes-128-gcm` |
+| `GATEWAY_PORT` | تصادفی | پورت ثابت gateway داخلی (روی `127.0.0.1`) |
+| `GATEWAY_IDLE_SEC` | `600` | مهلت بی‌کاری اتصال برقرارشده؛ به بازه‌ی ۳۰۰ تا ۶۰۰ محدود می‌شود |
+
+**رله‌ها**
+
+| متغیر | پیش‌فرض | توضیح |
+| --- | --- | --- |
+| `RELAY_PORT` | — | پورت رله‌ی TCP؛ نباید `PORT` یا `PORT+1` باشد. اگر تعریف نشده باشد و Railway TCP Proxy فعال باشد، `RAILWAY_TCP_APPLICATION_PORT` استفاده می‌شود |
+| `RELAY_BIND_HOST` | `0.0.0.0` | آدرس bind رله |
+| `RELAY_PUBLIC_HOST`، `RELAY_PUBLIC_PORT` | از Railway | آدرس عمومی رله‌ی TCP؛ خارج از Railway الزامی است |
+| `INBOUND_WS` | `vless,trojan` | `vless`، `trojan`، هر دو، یا `off` |
+| `INBOUND_WS_PATH` | مشتق از رمز | مسیر مخفی WebSocket |
+| `INBOUND_PUBLIC_HOST` | `RAILWAY_PUBLIC_DOMAIN` یا `RENDER_EXTERNAL_HOSTNAME` | دامنه‌ی HTTPS در لینک‌ها و health check |
+| `INBOUND_PUBLIC_PORT` | `443` (با TLS) | فقط نمایش و health check، نه متن لینک |
+| `INBOUND_TLS` | روشن | `0`/`off` = health check با `ws://` (پورت پیش‌فرض ۸۰)؛ لینک‌ها همچنان TLS هستند |
+| `INBOUND_MAX_PER_IP` | `32` | سقف نشست WebSocket هم‌زمان برای هر IP |
+
+متغیرهایی که Railway خودش تزریق می‌کند: `RAILWAY_PUBLIC_DOMAIN`، `RAILWAY_TCP_PROXY_DOMAIN`، `RAILWAY_TCP_PROXY_PORT`، `RAILWAY_TCP_APPLICATION_PORT`، `RAILWAY_VOLUME_MOUNT_PATH`.
+
+**Watchdog و بهترین کانفیگ**
+
+| متغیر | پیش‌فرض | توضیح |
+| --- | --- | --- |
+| `WATCHDOG_TICK_SEC` | `5` | فاصله‌ی tick |
+| `WATCHDOG_INTERVAL_SEC` | `30` | فاصله‌ی health check |
+| `WATCHDOG_PROBE_TIMEOUT_SEC` | `10` | مهلت هر health check |
+| `WATCHDOG_MAX_FAILURES` | `3` | شکست متوالی تا ری‌استارت |
+| `WATCHDOG_STUCK_SEC` | `300` | ری‌استارت اگر این‌قدر در اسکن/اتصال بماند |
+| `WATCHDOG_BACKOFF_BASE_SEC`، `WATCHDOG_BACKOFF_MAX_SEC` | `2`، `300` | backoff نمایی |
+| `WATCHDOG_FALLBACK_AFTER` | `3` | استارت ناموفق تا بازگشت به کانفیگ سالم |
+| `WATCHDOG_STABLE_SEC` | `60` | اتصال پایدار این‌قدر = «کانفیگ سالم» |
+| `BEST_TIMEOUT_SEC` | `45` | مهلت اتصال هر کاندید |
+
+**اعلان:** `NOTIFY_WEBHOOK_URL`، `NOTIFY_TELEGRAM_BOT_TOKEN`، `NOTIFY_TELEGRAM_CHAT_ID`، `NOTIFY_TELEGRAM_API` (`https://api.telegram.org`)، `NOTIFY_EVENTS` (همه)، `NOTIFY_COOLDOWN_SEC` (`300`).
+
+<a id="fa-api"></a>
+## API داخلی
+همه‌ی مسیرها پشت Basic Auth هستند، به‌جز `/healthz`.
+
+| مسیر | متد | کار |
+| --- | --- | --- |
+| `/healthz` | GET | سلامت سرویس؛ پاسخ `ok`، بدون رمز |
+| `/api/aether/status` | GET | وضعیت کامل |
+| `/api/aether/start` | POST | شروع تونل؛ بدنه‌ی JSON اختیاری با گزینه‌های تونل (مقدارهای نامعتبر با پیش‌فرض جایگزین می‌شوند) |
+| `/api/aether/stop` | POST | توقف تونل و اشتراک |
+| `/api/aether/test` | POST | تست اتصال از طریق پراکسی (trace Cloudflare) |
+| `/api/aether/install` | POST | نصب باینری Aether |
+| `/api/aether/best` | POST / GET | شروع جستجو (بدنه‌ی اختیاری `{protocols, transports, scans}`؛ محدودیت: ۸ درخواست در دقیقه) / وضعیت |
+| `/api/aether/best/cancel` | POST | لغو جستجو |
+| `/api/aether/share/start` | POST | روشن‌کردن اشتراک (فقط وقتی تونل متصل است) |
+| `/api/aether/share/stop` | POST | خاموش‌کردن اشتراک |
+| `/api/aether/share/settings` | POST | بدنه‌ی `{username, password, auto}`؛ فقط وقتی اشتراک خاموش است |
+| `/api/aether/notify/test` | POST | اعلان آزمایشی (محدودیت نرخ مشترک) |
+| `/api/aether/boot` | POST | راه‌اندازی اولیه (خودکار و idempotent) |
+
+مثال: `curl -u admin:PASSWORD https://دامنه/api/aether/status`
+
+<a id="fa-security"></a>
+## امنیت
+- رمز پنل و رمز اشتراک را **طولانی و تصادفی** بگذارید و پنل را فقط روی HTTPS باز کنید. Railway و Render خودکار HTTPS می‌دهند؛ روی VPS از Caddy یا Nginx استفاده کنید.
+- ورود ناموفق به پنل محدود می‌شود: بیش از ۲۰ تلاش اشتباه در ۱۰ دقیقه از یک IP، همان IP را ۱۰ دقیقه بلاک می‌کند (`429`). IP از هدر `X-Real-IP` و در نبودش از آخرین مقدار `X-Forwarded-For` خوانده می‌شود، پس پنل را پشت reverse proxy بگذارید و پورت ۳۰۰۰ را مستقیم به اینترنت باز نکنید؛ وگرنه این هدرها قابل جعل‌اند و محدودیت دور زده می‌شود.
+- gateway رله به ورود اشتباه عمداً کند پاسخ می‌دهد (از ۰٫۲۵ تا ۵ ثانیه) و پروب‌های Shadowsocks را بی‌صدا قطع می‌کند. بیش از ۱۰ ورود اشتباه در دقیقه یک اعلان `relay_error` می‌فرستد، اما IP بلاک نمی‌شود (پشت پراکسی‌ها همه یک IP دیده می‌شوند).
+- `RELAY_PORT` از اینترنت در دسترس است و تنها محافظ آن نام کاربری/رمز است. رمز قوی بگذارید و در صورت نیاز فقط Shadowsocks را فعال کنید: `SHARE_PROTOCOLS=ss`.
+- مسیر WebSocket (VLESS/Trojan) عمداً Basic Auth ندارد (کلاینت‌ها نمی‌توانند) و فقط با مسیر مخفی و UUID/رمزِ مشتق‌شده از اطلاعات اشتراک محافظت می‌شود؛ آن‌ها را لو ندهید. وقتی اشتراک خاموش است، این مسیر `404` می‌دهد.
+- SOCKS5 و HTTP CONNECT رمزنگاری‌شده نیستند؛ برای شبکه‌های ناامن از Shadowsocks/VLESS/Trojan استفاده کنید.
+- اعلان `subscription_changed` رمز را شامل می‌شود؛ فقط به کانال خصوصی بفرستید.
+- فایل تنظیمات تونل با دسترسی ۰۶۰۰ روی Volume نوشته می‌شود و رمز اشتراک را شامل نمی‌شود.
+- هدرهای امنیتی پیش‌فرض Next.js تنظیم شده‌اند: `X-Content-Type-Options`، `Strict-Transport-Security`، `X-Frame-Options`، `Referrer-Policy` و `Permissions-Policy`.
+
+<a id="fa-trouble"></a>
+## عیب‌یابی
+
+| مشکل | علت و راه‌حل |
+| --- | --- |
+| پنل `503` می‌دهد | `PANEL_USER` و `PANEL_PASSWORD` را تنظیم کنید |
+| پنل `429` می‌دهد | ورود ناموفق زیاد؛ ۱۰ دقیقه صبر کنید |
+| بنر «Settings and WARP identity…» | Volume بسازید (Mount path: `/data`) و `TMPDIR=/data/tmp` بگذارید؛ `TMPDIR` باید داخل Mount path باشد. جزئیات: [ماندگاری و Volume](#fa-persist) |
+| تنظیمات تونل بعد از ری‌استارت پاک می‌شود | Volume وصل نیست یا `TMPDIR` بیرون از Mount path است؛ با `ls /data/tmp/.aether` بررسی کنید |
+| «فایل اجرایی Aether پیدا نشد» | در Docker نباید رخ دهد؛ کارت نصب را بزنید یا `AETHER_BIN` را بررسی کنید |
+| بیلد Docker با `unsupported arch` شکست می‌خورد | از BuildKit استفاده کنید (`docker buildx build`) و معماری amd64 یا arm64 باشد |
+| تونل در scanning/connecting گیر می‌کند | حالت اسکن یا noize را عوض کنید یا «بهترین کانفیگ» را بزنید؛ watchdog بعد از ۵ دقیقه خودش ری‌استارت می‌کند |
+| «ابتدا تونل را وصل کنید» هنگام ساخت آدرس | اشتراک فقط وقتی تونل متصل است شروع می‌شود |
+| `No relay is enabled…` | حداقل یک رله لازم است: `RELAY_PORT` یا دامنه‌ی HTTPS پنل (`INBOUND_PUBLIC_HOST` / دامنه‌ی Railway/Render) |
+| رله‌ی TCP در حالت «منتظر آدرس عمومی» | TCP Proxy را در Railway فعال کنید یا `RELAY_PUBLIC_HOST` و `RELAY_PUBLIC_PORT` بدهید |
+| رله‌ی TCP «خطا» می‌دهد | `RELAY_PORT` با `PORT` یا `PORT+1` یکی است یا پورت اشغال است (از `1819`/`1820` هم استفاده نکنید) |
+| لینک‌ها بعد از هر ری‌استارت عوض می‌شوند | `SHARE_USERNAME` و `SHARE_PASSWORD` را در متغیرهای محیطی بگذارید (Volume آن‌ها را نگه نمی‌دارد) |
+| تونل هر چند دقیقه ری‌استارت می‌شود | health check از مسیر عمومی شکست می‌خورد: `INBOUND_PUBLIC_HOST`، گواهی TLS و ارسال هدر Upgrade در reverse proxy را بررسی کنید یا `INBOUND_WS=off` بگذارید |
+| VLESS/Trojan وصل نمی‌شود | اشتراک باید روشن باشد؛ دامنه روی ۴۴۳ با TLS در دسترس باشد؛ مسیر درست باشد؛ reverse proxy هدر Upgrade را پاس دهد |
+| «Too many requests» | محدودیت نرخ APIهای سنگین؛ چند ثانیه صبر کنید |
+| بعد از ری‌استارت تونل وصل نمی‌شود | `AUTO_START=1` و وجود باینری را بررسی کنید |
+| اعلان نمی‌رسد | «ارسال اعلان آزمایشی» را بزنید؛ توکن، `chat_id` یا Webhook را چک کنید |
+
+<a id="fa-worker"></a>
+## Cloudflare Worker (اختیاری)
+> 📖 راهنمای کامل Worker: [worker/README.md](worker/README.md) · راهنمای دپلوی: [worker/README-DEPLOY.md](worker/README-DEPLOY.md)
+
+پوشه‌ی `worker/` یک Worker مستقل است (بیرون از workspace پنل و از Dockerfile جداست). `worker/src/index.ts` دو کار می‌کند:
+- درخواست WebSocket روی `WS_PATH` را به یک مقصد TCP خام (`TARGET_HOST:TARGET_PORT`) از طریق `cloudflare:sockets` وصل می‌کند و پیام‌های باینری را بدون هیچ پردازش پروتکلی رد و بدل می‌کند؛ پس مقصد باید همان پروتکلی را بفهمد که کلاینت می‌فرستد.
+- هر درخواست دیگر (از جمله WebSocket روی مسیرهای دیگر) را به `ORIGIN` پراکسی می‌کند. با `ORIGIN` برابر آدرس پنل، دامنه‌ی Worker می‌تواند جلوی پنل قرار بگیرد و در پنل `INBOUND_PUBLIC_HOST` را روی دامنه‌ی Worker بگذارید. `WS_PATH` را روی مسیری بگذارید که با مسیر مخفی پنل یکی نباشد. اگر `ORIGIN` خالی باشد پاسخ `404` می‌دهد.
+
+```bash
+cd worker
+npm install
+# مقدارهای [vars] را در wrangler.toml تغییر دهید: ORIGIN, WS_PATH, TARGET_HOST, TARGET_PORT
+npx wrangler deploy
+```
+مقدارهای فعلی `wrangler.toml` نمونه‌ی ساختگی‌اند و باید قبل از دپلوی عوض شوند. فایل `web/wrangler.toml` ورودی (`main`) ندارد و پنل از آن استفاده نمی‌کند؛ Worker قابل دپلوی همان `worker/` است.
+
+<a id="fa-dev"></a>
+## توسعه و تست
+```bash
+pnpm install
+pnpm dev            # http://localhost:3000 (PANEL_USER و PANEL_PASSWORD را در محیط بگذارید)
+pnpm typecheck
+npm test            # فقط Node 22+؛ از aether و curl ساختگی استفاده می‌کند، نیازی به pnpm install ندارد
+pnpm dev:ws         # اجرای server.mjs برای آزمایش WebSocket ورودی (VLESS/Trojan)
+```
+- `pnpm dev` به‌تنهایی هوک WebSocket را ندارد؛ برای آزمایش VLESS/Trojan از `pnpm dev:ws` استفاده کنید.
+- ۱۴ تست: پیکربندی رله‌ها، لینک‌ها، rate limiter، backoff، اعلان‌ها، تشخیص ماندگاری، inbound و FrameParser، AUTO_START، watchdog و بهترین کانفیگ.
+- ساختار: `web/lib/` منطق سرور، `web/app/api/aether/` مسیرهای API، `web/components/` رابط، `web/server.mjs` ورودی تولید، `worker/` Cloudflare Worker، `tests/` تست‌ها.
+- مسیرهای `/api/aether/...` و نام متغیرهای `AETHER_*` عمداً تغییر نکرده‌اند، چون به برنامه‌ی Aether اشاره دارند.
+
+<a id="fa-credits"></a>
+## قدردانی و مجوز
+- تونل: [Aether](https://github.com/CluvexStudio/Aether) ساخته‌ی CluvexStudio.
+- نگهداری و به‌روزرسانی ASiRi panel: [soroushse7o](https://github.com/soroushse7o)
+- مجوز: GNU AGPL v3؛ متن کامل در [LICENSE](LICENSE).
+
+---
 
 ## قابلیتهای اضافهشده از پنل SE7O-SNA
 

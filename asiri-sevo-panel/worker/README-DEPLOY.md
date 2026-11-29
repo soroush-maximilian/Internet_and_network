@@ -1,205 +1,6 @@
 # راهنمای دپلوی · Deploy guide — ASiRi Worker
 
-**[فارسی](#fa) · [English](#en)** · [README Worker](README.md) · [README پروژه](../README.md) · [دپلوی پنل](../README-DEPLOY.md)
-
----
-
-<a id="fa"></a>
-# 🇮🇷 فارسی
-
-## فهرست
-1. [قبل از شروع](#fa-before)
-2. [مرحله ۱: آماده‌سازی](#fa-s1)
-3. [مرحله ۲: تنظیم wrangler.toml](#fa-s2)
-4. [مرحله ۳: دپلوی و ثبت Secret](#fa-s3)
-5. [مرحله ۴: دامنه‌ی اختصاصی](#fa-s4)
-6. [مرحله ۵: اتصال به پنل (حالت الف)](#fa-s5)
-7. [مرحله ۶: تست](#fa-s6)
-8. [دپلوی خودکار (CI)](#fa-ci)
-9. [به‌روزرسانی، لاگ، بازگشت و حذف](#fa-ops)
-10. [مشکلات رایج](#fa-trouble)
-
-<a id="fa-before"></a>
-## قبل از شروع
-- حساب Cloudflare (پلن رایگان کافی است).
-- Node.js 18 یا بالاتر (ترجیحاً 20 یا 22) و npm.
-- **حالت الف** (جلوی پنل): پنل باید قبلاً دپلوی شده و با HTTPS در دسترس باشد ([دپلوی پنل](../README-DEPLOY.md)).
-- **حالت ب** (پل TCP): یک سرور TCP که از اینترنت در دسترس است و پروتکل مورد نظرتان را روی متن ساده می‌پذیرد.
-- **توصیه‌شده:** یک دامنه که در Cloudflare مدیریت می‌شود. دامنه‌ی `*.workers.dev` در برخی شبکه‌ها فیلتر است.
-- حالت‌ها را در [README Worker](README.md#fa-modes) بخوانید.
-
-<a id="fa-s1"></a>
-## مرحله ۱: آماده‌سازی
-```bash
-git clone <آدرس-ریپوی-شما> asiri-panel && cd asiri-panel/worker
-npm install
-npx wrangler login          # مرورگر باز می‌شود و به حساب Cloudflare وصل می‌شوید
-npm run typecheck           # باید بدون خطا تمام شود
-```
-- روی سرور بدون مرورگر، به‌جای `wrangler login` از توکن API استفاده کنید: در Cloudflare ← My Profile ← API Tokens ← قالب **Edit Cloudflare Workers** ← سپس
-  ```bash
-  export CLOUDFLARE_API_TOKEN=...
-  export CLOUDFLARE_ACCOUNT_ID=...
-  ```
-- مسیر مخفی بسازید (حالت ب) و نگه دارید:
-  ```bash
-  echo "/ws/$(openssl rand -hex 12)"
-  ```
-
-<a id="fa-s2"></a>
-## مرحله ۲: تنظیم wrangler.toml
-فایل `worker/wrangler.toml` را ویرایش کنید. مقدارهای فعلی ساختگی‌اند.
-
-**حالت الف (جلوی پنل):**
-```toml
-name = "aether-tunnel"
-main = "src/index.ts"
-compatibility_date = "2025-09-01"
-compatibility_flags = ["nodejs_compat"]
-
-[vars]
-ORIGIN = "https://panel.example.com"   # آدرس HTTPS پنل شما
-TARGET_HOST = ""
-TARGET_PORT = ""
-# WS_PATH را اینجا نگذارید؛ خالی یعنی پل خاموش است.
-```
-
-**حالت ب (پل TCP):**
-```toml
-[vars]
-ORIGIN = ""                             # خالی = مسیرهای دیگر 404 می‌دهند
-TARGET_HOST = "target.example.com"      # دامنه یا IP سرور TCP
-TARGET_PORT = "1080"                    # پورت (به‌صورت رشته)
-# WS_PATH را به‌صورت Secret ثبت می‌کنیم (مرحله ۳)، نه اینجا.
-```
-نکته‌ها:
-- هر دو حالت را می‌توان هم‌زمان داشت (هم `ORIGIN` هم `TARGET_*`)، به شرط اینکه `WS_PATH` با مسیر مخفی پنل یکی نباشد.
-- `ORIGIN` حتماً با `https://` شروع شود، وگرنه `500 Bad ORIGIN`.
-- مقدارهای `[vars]` در هر دپلوی از روی این فایل **جایگزین** می‌شوند؛ تغییرات دستی داشبورد برای آن‌ها پاک می‌شود. پس همیشه اینجا ویرایش کنید.
-- `WS_PATH` را در `[vars]` نگذارید؛ اگر هم در `[vars]` و هم Secret باشد، تداخل ایجاد می‌شود.
-
-<a id="fa-s3"></a>
-## مرحله ۳: دپلوی و ثبت Secret
-```bash
-npm run deploy
-```
-خروجی آدرسی مثل `https://aether-tunnel.<حساب-شما>.workers.dev` می‌دهد. سپس مسیر مخفی را ثبت کنید (فقط حالت ب):
-```bash
-npx wrangler secret put WS_PATH
-# مقدار را وارد کنید، مثلاً: /ws/9f3a1c7b2d4e5f60a1b2c3d4
-```
-Secret بلافاصله اعمال می‌شود و در دپلوی‌های بعدی هم می‌ماند. تا ثبت نشود، پل خاموش است (`WS_PATH` خالی).
-
-<a id="fa-s4"></a>
-## مرحله ۴: دامنه‌ی اختصاصی
-دامنه‌ی شما باید در همین حساب Cloudflare باشد.
-
-**با فایل (توصیه‌شده):** به `wrangler.toml` اضافه کنید و دوباره `npm run deploy` بزنید:
-```toml
-routes = [
-  { pattern = "worker.example.com", custom_domain = true }
-]
-```
-**یا با داشبورد:** Workers & Pages ← `aether-tunnel` ← Settings ← Domains & Routes ← Add ← Custom domain.
-
-- رکورد DNS را Cloudflare خودش می‌سازد. اگر از قبل رکورد دیگری با همان نام دارید، ابتدا حذفش کنید.
-- گزینه‌ی **WebSockets** در تنظیمات دامنه (Network) باید روشن باشد (پیش‌فرض روشن است).
-
-<a id="fa-s5"></a>
-## مرحله ۵: اتصال به پنل (حالت الف)
-1. در Variables/Environment پنل بگذارید:
-   ```
-   INBOUND_PUBLIC_HOST=worker.example.com
-   ```
-2. پنل را ری‌استارت (Redeploy) کنید. اشتراک را خاموش و روشن کنید تا لینک‌های VLESS/Trojan با دامنه‌ی Worker ساخته شوند.
-3. لینک‌ها همیشه روی پورت `443` با TLS ساخته می‌شوند که با دامنه‌ی Worker سازگار است.
-4. مسیر مخفی WebSocket پنل (`INBOUND_WS_PATH` یا مقدار پیش‌فرضش) بدون تغییر از Worker به پنل می‌رسد.
-
-> watchdog پنل health check را از **مسیر عمومی** انجام می‌دهد، یعنی حالا از دامنه‌ی Worker. اگر Worker یا `ORIGIN` اشتباه باشد، watchdog تونل سالم را هم ری‌استارت می‌کند. مرحله‌ی تست را حتماً انجام دهید.
-
-<a id="fa-s6"></a>
-## مرحله ۶: تست
-(به‌جای `worker.example.com` دامنه‌ی خودتان را بگذارید.)
-
-**حالت الف:**
-```bash
-curl -i https://worker.example.com/healthz   # 200 و متن ok (از پنل)
-curl -i https://worker.example.com/          # 401 Authentication required (از پنل)
-```
-سپس لینک VLESS یا Trojan پنل را در کلاینت وارد کنید و وصل شوید.
-
-**حالت ب:**
-```bash
-curl -i https://worker.example.com/ws/<مسیر-مخفی>          # 426 Upgrade Required
-curl -i https://worker.example.com/other                    # 404 (اگر ORIGIN خالی است)
-npx wscat -c wss://worker.example.com/ws/<مسیر-مخفی>        # اتصال برقرار می‌شود
-```
-- اگر `wscat` خطای `Unexpected server response: 502` داد، مقصد در دسترس نیست ([مشکلات رایج](#fa-trouble)).
-- اتصال موفق WebSocket فقط یعنی Worker به مقصد وصل شده. درست‌بودن پروتکل را با کلاینت واقعی بسنجید.
-
-<a id="fa-ci"></a>
-## دپلوی خودکار (CI)
-**Workers Builds (داخل Cloudflare):** Workers & Pages ← Worker ← Settings ← Builds ← اتصال ریپو. **Root directory:** `worker`، **Deploy command:** `npx wrangler deploy`.
-
-**GitHub Actions:** فایل `.github/workflows/deploy-worker.yml`:
-```yaml
-name: deploy-worker
-on:
-  push:
-    branches: [main]
-    paths: ["worker/**"]
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install
-        working-directory: worker
-      - run: npx wrangler deploy
-        working-directory: worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-```
-توکن و Account ID را در GitHub ← Settings ← Secrets and variables ← Actions بگذارید. Secret مربوط به `WS_PATH` روی Cloudflare می‌ماند و با دپلوی عوض نمی‌شود.
-
-<a id="fa-ops"></a>
-## به‌روزرسانی، لاگ، بازگشت و حذف
-```bash
-cd worker
-npm run deploy                    # به‌روزرسانی بعد از تغییر کد یا wrangler.toml
-npx wrangler tail                 # لاگ زنده‌ی Worker (Ctrl+C برای خروج)
-npx wrangler deployments list     # فهرست دپلوی‌ها
-npx wrangler rollback             # بازگشت به نسخه‌ی قبلی
-npx wrangler secret put WS_PATH   # عوض‌کردن مسیر مخفی (لینک/کلاینت‌ها را هم عوض کنید)
-npx wrangler secret delete WS_PATH  # خاموش‌کردن پل
-npx wrangler delete               # حذف کامل Worker
-```
-- بعد از عوض‌کردن `WS_PATH`، کلاینت‌ها باید مسیر جدید را بگیرند.
-- Worker ماندگاری یا داده‌ای ندارد؛ پشتیبان‌گیری لازم نیست جز نگه‌داشتن `wrangler.toml` و مقدار Secret.
-
-<a id="fa-trouble"></a>
-## مشکلات رایج
-
-| مشکل | علت و راه‌حل |
-| --- | --- |
-| `wrangler login` روی سرور کار نمی‌کند | از `CLOUDFLARE_API_TOKEN` و `CLOUDFLARE_ACCOUNT_ID` استفاده کنید |
-| صفحه‌ی خطای Cloudflare با کد `1101` | Worker استثنا داده؛ با `npx wrangler tail` ببینید |
-| `502 Upstream unavailable` روی مسیر WS | مقصد در دسترس نیست: `TARGET_HOST/PORT` را بررسی کنید؛ فایروال مقصد؛ مقصد باید TCP ساده بپذیرد؛ مقصد نباید آدرس خود Cloudflare یا پورت ۲۵ باشد |
-| `500 Tunnel target is not configured` | `TARGET_HOST` خالی است یا `TARGET_PORT` عدد معتبر ۱ تا ۶۵۵۳۵ نیست |
-| `500 Bad ORIGIN` | `ORIGIN` بدون `https://` یا نامعتبر است |
-| `426 Upgrade Required` | طبیعی است؛ این مسیر فقط WebSocket می‌پذیرد (در مرورگر هم همین را می‌بینید) |
-| روی مسیر `/` پاسخ `404` | `ORIGIN` خالی است (در حالت ب طبیعی است) |
-| مسیر مخفی کار نمی‌کند و `404` یا پاسخ پنل می‌گیرید | Secret `WS_PATH` ثبت نشده یا مقدارش با مسیر کلاینت (حروف کوچک/بزرگ، `/` ابتدایی) فرق دارد |
-| دپلوی با خطای تداخل متغیر شکست می‌خورد | `WS_PATH` هم در `[vars]` هم Secret است؛ از `[vars]` حذفش کنید |
-| لینک‌های پنل هنوز دامنه‌ی قدیمی را دارند | `INBOUND_PUBLIC_HOST` را ست و پنل را ری‌استارت کنید و اشتراک را خاموش/روشن کنید |
-| watchdog پنل مدام تونل را ری‌استارت می‌کند | health check از دامنه‌ی Worker شکست می‌خورد: `ORIGIN`، دامنه، WebSockets روی دامنه را بررسی کنید یا موقتاً `INBOUND_WS=off` |
-| اتصال با کد `1013` قطع می‌شود | مقصد برای نوشتن کند است (بیش از ۱ مگابایت در صف)؛ سرعت و شبکه‌ی مقصد را بررسی کنید |
-| دامنه‌ی `workers.dev` باز نمی‌شود | از دامنه‌ی اختصاصی استفاده کنید ([مرحله ۴](#fa-s4)) |
-| افزودن Custom domain خطا می‌دهد | رکورد DNS هم‌نام وجود دارد؛ حذفش کنید یا نام دیگری بگیرید |
+**[English](#en) · [فارسی](#fa)** · [README Worker](README.md) · [README پروژه](../README.md) · [دپلوی پنل](../README-DEPLOY.md)
 
 ---
 
@@ -399,3 +200,202 @@ npx wrangler delete               # remove the Worker entirely
 | Connection dropped with code `1013` | the target is too slow to write to (over 1 MiB queued); check its speed and network |
 | `workers.dev` domain doesn't load | use a custom domain ([Step 4](#en-s4)) |
 | Adding a Custom domain errors out | a DNS record with the same name exists; delete it or choose another name |
+
+<a id="fa"></a>
+# 🇮🇷 فارسی
+
+## فهرست
+1. [قبل از شروع](#fa-before)
+2. [مرحله ۱: آماده‌سازی](#fa-s1)
+3. [مرحله ۲: تنظیم wrangler.toml](#fa-s2)
+4. [مرحله ۳: دپلوی و ثبت Secret](#fa-s3)
+5. [مرحله ۴: دامنه‌ی اختصاصی](#fa-s4)
+6. [مرحله ۵: اتصال به پنل (حالت الف)](#fa-s5)
+7. [مرحله ۶: تست](#fa-s6)
+8. [دپلوی خودکار (CI)](#fa-ci)
+9. [به‌روزرسانی، لاگ، بازگشت و حذف](#fa-ops)
+10. [مشکلات رایج](#fa-trouble)
+
+<a id="fa-before"></a>
+## قبل از شروع
+- حساب Cloudflare (پلن رایگان کافی است).
+- Node.js 18 یا بالاتر (ترجیحاً 20 یا 22) و npm.
+- **حالت الف** (جلوی پنل): پنل باید قبلاً دپلوی شده و با HTTPS در دسترس باشد ([دپلوی پنل](../README-DEPLOY.md)).
+- **حالت ب** (پل TCP): یک سرور TCP که از اینترنت در دسترس است و پروتکل مورد نظرتان را روی متن ساده می‌پذیرد.
+- **توصیه‌شده:** یک دامنه که در Cloudflare مدیریت می‌شود. دامنه‌ی `*.workers.dev` در برخی شبکه‌ها فیلتر است.
+- حالت‌ها را در [README Worker](README.md#fa-modes) بخوانید.
+
+<a id="fa-s1"></a>
+## مرحله ۱: آماده‌سازی
+```bash
+git clone <آدرس-ریپوی-شما> asiri-panel && cd asiri-panel/worker
+npm install
+npx wrangler login          # مرورگر باز می‌شود و به حساب Cloudflare وصل می‌شوید
+npm run typecheck           # باید بدون خطا تمام شود
+```
+- روی سرور بدون مرورگر، به‌جای `wrangler login` از توکن API استفاده کنید: در Cloudflare ← My Profile ← API Tokens ← قالب **Edit Cloudflare Workers** ← سپس
+  ```bash
+  export CLOUDFLARE_API_TOKEN=...
+  export CLOUDFLARE_ACCOUNT_ID=...
+  ```
+- مسیر مخفی بسازید (حالت ب) و نگه دارید:
+  ```bash
+  echo "/ws/$(openssl rand -hex 12)"
+  ```
+
+<a id="fa-s2"></a>
+## مرحله ۲: تنظیم wrangler.toml
+فایل `worker/wrangler.toml` را ویرایش کنید. مقدارهای فعلی ساختگی‌اند.
+
+**حالت الف (جلوی پنل):**
+```toml
+name = "aether-tunnel"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ORIGIN = "https://panel.example.com"   # آدرس HTTPS پنل شما
+TARGET_HOST = ""
+TARGET_PORT = ""
+# WS_PATH را اینجا نگذارید؛ خالی یعنی پل خاموش است.
+```
+
+**حالت ب (پل TCP):**
+```toml
+[vars]
+ORIGIN = ""                             # خالی = مسیرهای دیگر 404 می‌دهند
+TARGET_HOST = "target.example.com"      # دامنه یا IP سرور TCP
+TARGET_PORT = "1080"                    # پورت (به‌صورت رشته)
+# WS_PATH را به‌صورت Secret ثبت می‌کنیم (مرحله ۳)، نه اینجا.
+```
+نکته‌ها:
+- هر دو حالت را می‌توان هم‌زمان داشت (هم `ORIGIN` هم `TARGET_*`)، به شرط اینکه `WS_PATH` با مسیر مخفی پنل یکی نباشد.
+- `ORIGIN` حتماً با `https://` شروع شود، وگرنه `500 Bad ORIGIN`.
+- مقدارهای `[vars]` در هر دپلوی از روی این فایل **جایگزین** می‌شوند؛ تغییرات دستی داشبورد برای آن‌ها پاک می‌شود. پس همیشه اینجا ویرایش کنید.
+- `WS_PATH` را در `[vars]` نگذارید؛ اگر هم در `[vars]` و هم Secret باشد، تداخل ایجاد می‌شود.
+
+<a id="fa-s3"></a>
+## مرحله ۳: دپلوی و ثبت Secret
+```bash
+npm run deploy
+```
+خروجی آدرسی مثل `https://aether-tunnel.<حساب-شما>.workers.dev` می‌دهد. سپس مسیر مخفی را ثبت کنید (فقط حالت ب):
+```bash
+npx wrangler secret put WS_PATH
+# مقدار را وارد کنید، مثلاً: /ws/9f3a1c7b2d4e5f60a1b2c3d4
+```
+Secret بلافاصله اعمال می‌شود و در دپلوی‌های بعدی هم می‌ماند. تا ثبت نشود، پل خاموش است (`WS_PATH` خالی).
+
+<a id="fa-s4"></a>
+## مرحله ۴: دامنه‌ی اختصاصی
+دامنه‌ی شما باید در همین حساب Cloudflare باشد.
+
+**با فایل (توصیه‌شده):** به `wrangler.toml` اضافه کنید و دوباره `npm run deploy` بزنید:
+```toml
+routes = [
+  { pattern = "worker.example.com", custom_domain = true }
+]
+```
+**یا با داشبورد:** Workers & Pages ← `aether-tunnel` ← Settings ← Domains & Routes ← Add ← Custom domain.
+
+- رکورد DNS را Cloudflare خودش می‌سازد. اگر از قبل رکورد دیگری با همان نام دارید، ابتدا حذفش کنید.
+- گزینه‌ی **WebSockets** در تنظیمات دامنه (Network) باید روشن باشد (پیش‌فرض روشن است).
+
+<a id="fa-s5"></a>
+## مرحله ۵: اتصال به پنل (حالت الف)
+1. در Variables/Environment پنل بگذارید:
+   ```
+   INBOUND_PUBLIC_HOST=worker.example.com
+   ```
+2. پنل را ری‌استارت (Redeploy) کنید. اشتراک را خاموش و روشن کنید تا لینک‌های VLESS/Trojan با دامنه‌ی Worker ساخته شوند.
+3. لینک‌ها همیشه روی پورت `443` با TLS ساخته می‌شوند که با دامنه‌ی Worker سازگار است.
+4. مسیر مخفی WebSocket پنل (`INBOUND_WS_PATH` یا مقدار پیش‌فرضش) بدون تغییر از Worker به پنل می‌رسد.
+
+> watchdog پنل health check را از **مسیر عمومی** انجام می‌دهد، یعنی حالا از دامنه‌ی Worker. اگر Worker یا `ORIGIN` اشتباه باشد، watchdog تونل سالم را هم ری‌استارت می‌کند. مرحله‌ی تست را حتماً انجام دهید.
+
+<a id="fa-s6"></a>
+## مرحله ۶: تست
+(به‌جای `worker.example.com` دامنه‌ی خودتان را بگذارید.)
+
+**حالت الف:**
+```bash
+curl -i https://worker.example.com/healthz   # 200 و متن ok (از پنل)
+curl -i https://worker.example.com/          # 401 Authentication required (از پنل)
+```
+سپس لینک VLESS یا Trojan پنل را در کلاینت وارد کنید و وصل شوید.
+
+**حالت ب:**
+```bash
+curl -i https://worker.example.com/ws/<مسیر-مخفی>          # 426 Upgrade Required
+curl -i https://worker.example.com/other                    # 404 (اگر ORIGIN خالی است)
+npx wscat -c wss://worker.example.com/ws/<مسیر-مخفی>        # اتصال برقرار می‌شود
+```
+- اگر `wscat` خطای `Unexpected server response: 502` داد، مقصد در دسترس نیست ([مشکلات رایج](#fa-trouble)).
+- اتصال موفق WebSocket فقط یعنی Worker به مقصد وصل شده. درست‌بودن پروتکل را با کلاینت واقعی بسنجید.
+
+<a id="fa-ci"></a>
+## دپلوی خودکار (CI)
+**Workers Builds (داخل Cloudflare):** Workers & Pages ← Worker ← Settings ← Builds ← اتصال ریپو. **Root directory:** `worker`، **Deploy command:** `npx wrangler deploy`.
+
+**GitHub Actions:** فایل `.github/workflows/deploy-worker.yml`:
+```yaml
+name: deploy-worker
+on:
+  push:
+    branches: [main]
+    paths: ["worker/**"]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+        working-directory: worker
+      - run: npx wrangler deploy
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+توکن و Account ID را در GitHub ← Settings ← Secrets and variables ← Actions بگذارید. Secret مربوط به `WS_PATH` روی Cloudflare می‌ماند و با دپلوی عوض نمی‌شود.
+
+<a id="fa-ops"></a>
+## به‌روزرسانی، لاگ، بازگشت و حذف
+```bash
+cd worker
+npm run deploy                    # به‌روزرسانی بعد از تغییر کد یا wrangler.toml
+npx wrangler tail                 # لاگ زنده‌ی Worker (Ctrl+C برای خروج)
+npx wrangler deployments list     # فهرست دپلوی‌ها
+npx wrangler rollback             # بازگشت به نسخه‌ی قبلی
+npx wrangler secret put WS_PATH   # عوض‌کردن مسیر مخفی (لینک/کلاینت‌ها را هم عوض کنید)
+npx wrangler secret delete WS_PATH  # خاموش‌کردن پل
+npx wrangler delete               # حذف کامل Worker
+```
+- بعد از عوض‌کردن `WS_PATH`، کلاینت‌ها باید مسیر جدید را بگیرند.
+- Worker ماندگاری یا داده‌ای ندارد؛ پشتیبان‌گیری لازم نیست جز نگه‌داشتن `wrangler.toml` و مقدار Secret.
+
+<a id="fa-trouble"></a>
+## مشکلات رایج
+
+| مشکل | علت و راه‌حل |
+| --- | --- |
+| `wrangler login` روی سرور کار نمی‌کند | از `CLOUDFLARE_API_TOKEN` و `CLOUDFLARE_ACCOUNT_ID` استفاده کنید |
+| صفحه‌ی خطای Cloudflare با کد `1101` | Worker استثنا داده؛ با `npx wrangler tail` ببینید |
+| `502 Upstream unavailable` روی مسیر WS | مقصد در دسترس نیست: `TARGET_HOST/PORT` را بررسی کنید؛ فایروال مقصد؛ مقصد باید TCP ساده بپذیرد؛ مقصد نباید آدرس خود Cloudflare یا پورت ۲۵ باشد |
+| `500 Tunnel target is not configured` | `TARGET_HOST` خالی است یا `TARGET_PORT` عدد معتبر ۱ تا ۶۵۵۳۵ نیست |
+| `500 Bad ORIGIN` | `ORIGIN` بدون `https://` یا نامعتبر است |
+| `426 Upgrade Required` | طبیعی است؛ این مسیر فقط WebSocket می‌پذیرد (در مرورگر هم همین را می‌بینید) |
+| روی مسیر `/` پاسخ `404` | `ORIGIN` خالی است (در حالت ب طبیعی است) |
+| مسیر مخفی کار نمی‌کند و `404` یا پاسخ پنل می‌گیرید | Secret `WS_PATH` ثبت نشده یا مقدارش با مسیر کلاینت (حروف کوچک/بزرگ، `/` ابتدایی) فرق دارد |
+| دپلوی با خطای تداخل متغیر شکست می‌خورد | `WS_PATH` هم در `[vars]` هم Secret است؛ از `[vars]` حذفش کنید |
+| لینک‌های پنل هنوز دامنه‌ی قدیمی را دارند | `INBOUND_PUBLIC_HOST` را ست و پنل را ری‌استارت کنید و اشتراک را خاموش/روشن کنید |
+| watchdog پنل مدام تونل را ری‌استارت می‌کند | health check از دامنه‌ی Worker شکست می‌خورد: `ORIGIN`، دامنه، WebSockets روی دامنه را بررسی کنید یا موقتاً `INBOUND_WS=off` |
+| اتصال با کد `1013` قطع می‌شود | مقصد برای نوشتن کند است (بیش از ۱ مگابایت در صف)؛ سرعت و شبکه‌ی مقصد را بررسی کنید |
+| دامنه‌ی `workers.dev` باز نمی‌شود | از دامنه‌ی اختصاصی استفاده کنید ([مرحله ۴](#fa-s4)) |
+| افزودن Custom domain خطا می‌دهد | رکورد DNS هم‌نام وجود دارد؛ حذفش کنید یا نام دیگری بگیرید |
+
+---
