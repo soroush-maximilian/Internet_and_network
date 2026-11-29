@@ -1,8 +1,0 @@
-# Runtime artifacts produced by install.sh
-ip.txt
-batch.csv
-healthy.tmp
-output.txt
-warp-config.json
-wgcf-profile.conf
-wgcf-account.toml
