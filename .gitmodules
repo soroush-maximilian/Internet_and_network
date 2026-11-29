@@ -1,0 +1,3 @@
+[submodule "WARP-WG"]
+	path = WARP-WG
+	url = https://github.com/soroush-maximilian/WARP-WG.git
