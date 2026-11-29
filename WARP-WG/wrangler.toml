@@ -1,0 +1,7 @@
+name = "warp-wg"
+main = "dist/worker.js"
+compatibility_date = "2026-11-28"
+workers_dev = true
+
+# The Worker is a single ES-module file built from src/index.js + src/ui.js + src/amnezia.js.
+# Regenerate it after changing any source file: npm run build:ui && npm run build:worker
